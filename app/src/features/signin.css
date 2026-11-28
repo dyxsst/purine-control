@@ -1,0 +1,33 @@
+.signin {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: var(--s6) var(--s4);
+  background:
+    radial-gradient(60rem 30rem at 50% -10%, var(--primary-soft), transparent 70%),
+    var(--bg);
+}
+.signin__card {
+  display: grid;
+  justify-items: center;
+  gap: var(--s3);
+  width: min(100%, 24rem);
+  text-align: center;
+}
+.signin__title {
+  font-family: var(--font-display);
+  font-size: var(--t-3xl);
+  line-height: 1;
+  margin-top: var(--s2);
+}
+.signin__sub {
+  color: var(--ink-2);
+  margin-bottom: var(--s4);
+  max-width: 32ch;
+}
+.signin__fine {
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+  max-width: 34ch;
+  margin-top: var(--s2);
+}

@@ -1,0 +1,74 @@
+.report {
+  display: grid;
+  gap: var(--s3);
+  border-left: 4px solid var(--gold);
+}
+.report__dates {
+  font-size: var(--t-xs);
+  font-weight: 700;
+  color: var(--ink-3);
+}
+.report__title {
+  font-family: var(--font-display);
+  font-size: var(--t-xl);
+  line-height: 1.1;
+}
+.report__summary {
+  color: var(--ink-2);
+}
+.report-stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--s2);
+  margin: 0;
+}
+.report-stats > div {
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+.report-stats dt {
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+  font-weight: 650;
+}
+.report-stats dd {
+  margin: 0;
+  font-weight: 750;
+  font-size: var(--t-lg);
+}
+.report-stats dd[data-over] {
+  color: var(--danger-ink);
+}
+.report__list {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding-left: 1.2em;
+  font-size: var(--t-sm);
+}
+.report__list--wins li::marker {
+  content: '✓  ';
+  color: var(--primary-ink);
+}
+.report__list--watch li::marker {
+  content: '!  ';
+  color: var(--warn-ink);
+  font-weight: 800;
+}
+.report__tip {
+  display: flex;
+  gap: var(--s2);
+  padding: var(--s3);
+  border-radius: var(--r-sm);
+  background: var(--primary-soft);
+  font-weight: 600;
+  font-size: var(--t-sm);
+}
+.report__tip svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--primary-ink);
+  margin-top: 2px;
+}

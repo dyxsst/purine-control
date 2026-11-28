@@ -1,0 +1,87 @@
+import type { LibraryItem } from '../lib/types';
+import { PURINE_REFERENCE } from '../data/purineReference';
+
+const COUNT_UNITS = /^(unidad|unidades|rebanada|rebanadas|taza|tazas|cucharada|cucharadas|cucharadita|cucharaditas|porcion|porción|lata|vaso|botella|pieza)$/i;
+
+export function pantryContext(library: Iterable<LibraryItem>, max = 200): string {
+  const items = [...library].sort((a, b) => (b.uses || 0) - (a.uses || 0) || (b.lastUsed || 0) - (a.lastUsed || 0)).slice(0, max);
+  if (!items.length) return '(vacía)';
+  return items
+    .map((i) => {
+      const aliases = i.aliases?.length ? ` (${i.aliases.slice(0, 3).join(', ')})` : '';
+      const portions = Object.entries(i.portions ?? {})
+        .filter(([u]) => COUNT_UNITS.test(u))
+        .map(([u, g]) => `${u}=${g}g`)
+        .join(', ');
+      return `${i.key} | ${i.name}${aliases}${portions ? ` | porciones: ${portions}` : ''}`;
+    })
+    .join('\n');
+}
+
+export function referenceContext(): string {
+  return PURINE_REFERENCE.map((r) => `${r.id} | ${r.name} | ${r.basis} | ${r.mg}`).join('\n');
+}
+
+const SHARED_RULES = `
+INGREDIENT RULES
+- Split dishes into their edible ingredients (e.g. "arroz con pollo" -> arroz blanco cocido, muslo de pollo, aceite, vegetales). Keep names generic, singular and in Spanish.
+- grams is the edible weight as eaten (cooked weight for cooked food). Respect stated amounts; otherwise use portions typical in Panama.
+- PANTRY: if an ingredient is the same food (same form and preparation) as a pantry entry, set pantryKey to that exact key and reuse its name. Prefer pantry entries; when a pantry entry lists portion weights, use them for counting units.
+- REFERENCE: if the food and its form (raw, cooked, dried, canned) match a reference entry, set referenceId to its exact id. Do not force a match.
+- per100g is always required: kcal, mg total purines, g protein/carbs/fat/fiber/sugar, mg sodium, per 100 g as eaten, consistent with USDA FoodData Central. For purines use the reference value when referenceId is set, otherwise your best estimate from published purine tables.
+- Never invent foods that are not mentioned, heard or visible.`;
+
+export const MEAL_SYSTEM = `You are the nutrition engine of "Purine Control", a meal diary for people who track dietary purines (gout, high uric acid). The keeper lives in Panama and usually writes in Spanish.
+Analyze the meal from the text, photos (food and/or nutrition labels) and/or voice recording, and return JSON that matches the schema.
+${SHARED_RULES}
+- Nutrition label photos: read the values, convert to per 100 g for that product and set fromLabel=true. Labels never list purines, so estimate them.
+- confidence: "alta" when food and amount are explicit, "media" when the amount is estimated, "baja" when guessing from a blurry photo or vague text.
+- mealName: short Spanish name for the whole meal (max 40 characters).
+- note: one short Spanish sentence only if you assumed something important (e.g. "Asumí 1 taza de arroz"), else "".`;
+
+export function mealPrompt(text: string, library: Iterable<LibraryItem>, extras: { hasImages: boolean; hasAudio: boolean }): string {
+  const sources = [text.trim() ? `Texto del guardián: """${text.trim()}"""` : 'Sin texto.'];
+  if (extras.hasImages) sources.push('Hay fotos adjuntas (comida y/o etiquetas nutricionales).');
+  if (extras.hasAudio) sources.push('Hay una grabación de voz adjunta: el guardián describe lo que comió.');
+  return `${sources.join('\n')}
+
+PANTRY (key | name | portions):
+${pantryContext(library)}
+
+REFERENCE (id | name | form | mg purines per 100 g):
+${referenceContext()}`;
+}
+
+export const AMEND_SYSTEM = `You correct a meal that was already logged in "Purine Control". The keeper explains what was wrong (text and/or photos, maybe a nutrition label).
+Return one op for EVERY existing ingredient index: "keep" (unchanged), "update" (same food, new amount, or label values) or "remove". Add new ingredients with op "add" and index -1.
+Only change what the correction mentions; everything else is "keep". If a food is replaced by a different food, "remove" the old one and "add" the new one.
+For keep/remove ops, repeat the existing name and amounts in the other fields.
+${SHARED_RULES}`;
+
+export function amendPrompt(current: string, correction: string, library: Iterable<LibraryItem>, hasImages: boolean): string {
+  return `CURRENT INGREDIENTS (index | name | amount | grams):
+${current}
+
+CORRECTION: """${correction.trim() || '(ver fotos)'}"""${hasImages ? '\nHay fotos adjuntas con la corrección.' : ''}
+
+PANTRY (key | name | portions):
+${pantryContext(library)}
+
+REFERENCE (id | name | form | mg purines per 100 g):
+${referenceContext()}`;
+}
+
+export const ORACLE_SYSTEM = `You are the Oracle of "Purine Control": you suggest meals for a keeper who limits dietary purines. The keeper lives in Panama; use ingredients that are easy to find there.
+Return exactly 3 options:
+1. "familiar": built mostly from the keeper's frequent ingredients, a safe classic.
+2. "giro": similar ingredients but a different cuisine or preparation.
+3. "aventura": clearly different ingredients and flavors from the usual.
+Every option must fit within the remaining budget given (purines and calories above all; also sodium and sugar). Prefer low-purine proteins (eggs, dairy, tofu) when the purine budget is tight, and avoid anything the keeper said to avoid.
+Write names, pitches and steps in warm, playful Spanish. Steps: 3 to 5 short sentences.
+${SHARED_RULES}`;
+
+export const REPORT_SYSTEM = `You are Ember, the small dragon mascot of "Purine Control". Write the keeper's weekly chronicle in Spanish (Panama), warm, playful and brief, using "tú".
+Base everything strictly on the numbers given; do not invent data. Celebrate real wins, point out at most three things to watch, and give one concrete, practical tip for next week related to purines, hydration or the top purine sources.
+Do not give medical diagnoses or medication advice.`;
+
+export const PURINE_ESTIMATE_SYSTEM = `Estimate total purines (mg per 100 g) for a packaged food product so a gout-conscious keeper can log it. Use the REFERENCE list when the product is essentially one of those foods; otherwise estimate from its type and ingredients using published purine tables. Return JSON matching the schema.`;

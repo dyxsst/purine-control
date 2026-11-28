@@ -1,0 +1,81 @@
+.oracle__ask {
+  display: grid;
+  gap: var(--s4);
+}
+.oracle__ember {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+}
+.oracle__budget {
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-sm);
+  background: var(--primary-soft);
+  color: var(--ink);
+  font-size: var(--t-sm);
+}
+.visions {
+  display: grid;
+  gap: var(--s4);
+}
+.vision {
+  display: grid;
+  gap: var(--s3);
+  position: relative;
+}
+.vision:nth-child(1) {
+  border-top: 4px solid var(--primary);
+}
+.vision:nth-child(2) {
+  border-top: 4px solid var(--gold);
+}
+.vision:nth-child(3) {
+  border-top: 4px solid var(--accent);
+}
+.vision__kind {
+  font-size: var(--t-xs);
+  font-weight: 750;
+  color: var(--ink-3);
+}
+.vision__name {
+  font-family: var(--font-display);
+  font-size: var(--t-xl);
+  line-height: 1.1;
+}
+.vision__pitch {
+  color: var(--ink-2);
+}
+.vision__ings {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: var(--s3);
+  list-style: none;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  font-size: var(--t-sm);
+}
+.vision__ings li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+.vision__steps {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 1.3em;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+@media (min-width: 960px) {
+  .page.oracle {
+    --page-max: 60rem;
+  }
+  .visions {
+    grid-template-columns: repeat(3, 1fr);
+    align-items: start;
+  }
+}
