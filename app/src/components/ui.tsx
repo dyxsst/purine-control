@@ -1,0 +1,203 @@
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { X } from 'lucide-react';
+import { create } from 'zustand';
+import { dismissToast, useApp } from '../data/store';
+import { BADGES } from '../lib/badges';
+import Ember from './Ember';
+import './ui.css';
+
+// ---------------------------------------------------------------- Sheet
+
+export function Sheet({
+  title,
+  subtitle,
+  onClose,
+  children,
+  actions,
+  wide,
+}: {
+  title: ReactNode;
+  subtitle?: ReactNode;
+  onClose: () => void;
+  children: ReactNode;
+  actions?: ReactNode;
+  wide?: boolean;
+}) {
+  const id = useId();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    const node = ref.current;
+    const focusable = node?.querySelector<HTMLElement>('input, textarea, select, button:not([data-close])');
+    (focusable ?? node)?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = '';
+      prev?.focus?.({ preventScroll: true });
+    };
+  }, [onClose]);
+
+  return createPortal(
+    <div className="sheet-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div
+        ref={ref}
+        className="sheet"
+        style={wide ? { width: 'min(100%, 48rem)' } : undefined}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={id}
+        tabIndex={-1}
+      >
+        <div className="sheet__grip" aria-hidden="true" />
+        <div className="sheet__head">
+          <div>
+            <h2 className="sheet__title" id={id}>
+              {title}
+            </h2>
+            {subtitle && <p className="muted" style={{ marginTop: 4, fontSize: 'var(--t-sm)' }}>{subtitle}</p>}
+          </div>
+          <button className="icon-btn icon-btn--quiet" data-close onClick={onClose} aria-label="Cerrar">
+            <X />
+          </button>
+        </div>
+        {children}
+        {actions && <div className="sheet__actions">{actions}</div>}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+// ---------------------------------------------------------------- Segmented control
+
+export function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; label: string }) {
+  return (
+    <div className="seg" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Meter
+
+export function Meter({ ratio, status, tick, label }: { ratio: number; status: string; tick?: number; label?: string }) {
+  const pct = Math.max(0, Math.min(1, ratio)) * 100;
+  return (
+    <div className="meter" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(ratio * 100)} aria-label={label}>
+      <div className="meter__fill" data-status={status} style={{ width: `${pct}%` }} />
+      {tick !== undefined && tick > 0 && tick < 1 && <div className="meter__tick" style={{ left: `${tick * 100}%` }} />}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Toasts
+
+export function Toasts() {
+  const toasts = useApp((s) => s.toasts);
+  return (
+    <div className="toasts" aria-live="polite">
+      {toasts.map((t) => (
+        <div key={t.id} className={`toast ${t.tone === 'danger' ? 'toast--danger' : ''}`}>
+          <span className="toast__text">{t.text}</span>
+          {t.action && (
+            <button
+              onClick={() => {
+                t.action!.run();
+                dismissToast(t.id);
+              }}
+            >
+              {t.action.label}
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Confirm (replaces window.confirm)
+
+interface ConfirmReq {
+  title: string;
+  body?: string;
+  confirm: string;
+  tone?: 'danger' | 'primary';
+  resolve: (ok: boolean) => void;
+}
+
+const useConfirm = create<{ req: ConfirmReq | null }>(() => ({ req: null }));
+
+export function ask(opts: Omit<ConfirmReq, 'resolve'>): Promise<boolean> {
+  return new Promise((resolve) => useConfirm.setState({ req: { ...opts, resolve } }));
+}
+
+export function ConfirmHost() {
+  const req = useConfirm((s) => s.req);
+  if (!req) return null;
+  const done = (ok: boolean) => {
+    req.resolve(ok);
+    useConfirm.setState({ req: null });
+  };
+  return (
+    <Sheet
+      title={req.title}
+      onClose={() => done(false)}
+      actions={
+        <>
+          <button className="btn btn--quiet" onClick={() => done(false)}>
+            Cancelar
+          </button>
+          <button className={`btn ${req.tone === 'danger' ? 'btn--danger' : 'btn--primary'}`} onClick={() => done(true)}>
+            {req.confirm}
+          </button>
+        </>
+      }
+    >
+      {req.body && <p style={{ color: 'var(--ink-2)' }}>{req.body}</p>}
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------------- Badge celebration
+
+const CONFETTI = Array.from({ length: 26 }, (_, i) => i);
+
+export function Celebration() {
+  const id = useApp((s) => s.celebrate);
+  useEffect(() => {
+    if (!id) return;
+    const t = window.setTimeout(() => useApp.setState({ celebrate: null }), 4200);
+    navigator.vibrate?.(40);
+    return () => window.clearTimeout(t);
+  }, [id]);
+  if (!id) return null;
+  const badge = BADGES.find((b) => b.id === id);
+  return createPortal(
+    <div className="celebrate" role="status" onClick={() => useApp.setState({ celebrate: null })}>
+      <div className="celebrate__confetti" aria-hidden="true">
+        {CONFETTI.map((i) => (
+          <span key={i} style={{ '--i': i } as React.CSSProperties} />
+        ))}
+      </div>
+      <div className="celebrate__card">
+        <Ember mood="celebrando" size={150} />
+        <p className="celebrate__kicker">Trofeo desbloqueado</p>
+        <p className="celebrate__name">
+          {badge?.emoji} {badge?.name}
+        </p>
+        <p className="muted">{badge?.how}</p>
+      </div>
+    </div>,
+    document.body,
+  );
+}

@@ -1,0 +1,49 @@
+.uric-card {
+  display: grid;
+  gap: var(--s4);
+  padding: var(--s4);
+  border-radius: var(--r-lg);
+  background: var(--primary-soft);
+}
+.uric-card__value {
+  font-size: var(--t-4xl);
+  line-height: 1;
+  margin: 4px 0;
+}
+.uric-card__value span {
+  margin-left: 8px;
+  font-family: var(--font-ui);
+  font-size: var(--t-sm);
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.uric-card__value[data-over] {
+  color: var(--danger-ink);
+}
+.uric-card__actions {
+  display: flex;
+  gap: var(--s2);
+  flex-wrap: wrap;
+}
+.health-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+.health-icon.flare {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+.health-icon svg {
+  width: 18px;
+  height: 18px;
+}
+input[type='range'] {
+  width: 100%;
+  accent-color: var(--primary);
+}

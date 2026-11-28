@@ -1,0 +1,322 @@
+.lair-hero {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding-top: var(--s2);
+}
+.lair-sec {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+[data-mode='contrast'] .lair-sec {
+  border-width: 2px;
+}
+.lair-sec__title {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-family: var(--font-display);
+  font-size: var(--t-lg);
+}
+.lair-sec__title svg {
+  width: 20px;
+  height: 20px;
+  color: var(--primary-ink);
+}
+.row-icon {
+  width: 22px;
+  height: 22px;
+  color: var(--primary-ink);
+  flex: none;
+}
+a.row {
+  text-decoration: none;
+  color: inherit;
+}
+a.row:hover {
+  background: var(--surface-2);
+}
+.row--danger .row__title,
+.row--danger .row-icon {
+  color: var(--danger-ink);
+}
+.row:disabled {
+  opacity: 0.6;
+}
+.limits-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--s3);
+}
+.limits-grid .field > span:first-child {
+  min-height: 2.4em;
+  display: flex;
+  align-items: flex-end;
+}
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--s2);
+}
+.theme-card {
+  display: grid;
+  gap: 4px;
+  padding: var(--s3);
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  text-align: left;
+}
+.theme-card[aria-pressed='true'] {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 22%, transparent);
+}
+.theme-card__name {
+  font-weight: 750;
+}
+.theme-card__blurb {
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+.swatch {
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+.swatch span {
+  flex: 1;
+  height: 22px;
+  border-radius: 6px;
+}
+.color-pick input {
+  width: 52px;
+  height: 44px;
+  padding: 2px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+.details {
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  padding: var(--s3) var(--s4);
+}
+.details summary {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  cursor: pointer;
+  font-weight: 650;
+  font-size: var(--t-sm);
+}
+.details summary svg {
+  width: 16px;
+  height: 16px;
+}
+.switch-row {
+  display: flex;
+  gap: var(--s3);
+  align-items: flex-start;
+  font-weight: 650;
+}
+.switch-row input {
+  width: 22px;
+  height: 22px;
+  margin-top: 2px;
+  accent-color: var(--primary);
+  flex: none;
+}
+.switch-row small {
+  display: block;
+  font-weight: 500;
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+}
+.stats-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--s2);
+}
+.stats-row > div {
+  padding: var(--s3);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+.stats-row .display {
+  font-size: var(--t-2xl);
+  line-height: 1;
+}
+.stats-row p:last-child {
+  margin-top: 4px;
+  font-size: var(--t-xs);
+  font-weight: 650;
+  color: var(--ink-3);
+}
+.badges {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.badge {
+  display: grid;
+  gap: 2px;
+  padding: var(--s3);
+  border-radius: var(--r-md);
+  border: 1.5px dashed var(--line-strong);
+  color: var(--ink-3);
+}
+.badge__emoji {
+  font-size: 1.6rem;
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+.badge__name {
+  font-weight: 750;
+  font-size: var(--t-sm);
+}
+.badge__how {
+  font-size: 0.72rem;
+}
+.badge[data-earned] {
+  border-style: solid;
+  border-color: var(--gold);
+  background: color-mix(in oklab, var(--gold) 14%, var(--surface));
+  color: var(--ink);
+}
+.badge[data-earned] .badge__emoji {
+  filter: none;
+  opacity: 1;
+}
+.about p {
+  font-size: var(--t-sm);
+}
+@media (min-width: 960px) {
+  .page.lair-page {
+    --page-max: 46rem;
+  }
+}
+.import-counts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.import-counts li {
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+.link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary-ink);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.link-btn svg {
+  width: 14px;
+  height: 14px;
+}
+code {
+  font-size: 0.85em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  word-break: break-all;
+}
+.bottle-emoji {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  font-size: 1.3rem;
+  flex: none;
+}
+.emoji-chip {
+  font-size: 1.15rem;
+  min-width: 44px;
+  justify-content: center;
+}
+.hoard .row__end .btn {
+  white-space: nowrap;
+}
+.lair-fold {
+  display: block;
+  padding: 0;
+}
+.lair-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 64px;
+  padding: var(--s3) var(--s4);
+  list-style: none;
+  cursor: pointer;
+  border-radius: var(--r-md);
+}
+.lair-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.lair-fold > summary:hover {
+  background: var(--surface-2);
+}
+.lair-fold__icon {
+  width: 22px;
+  height: 22px;
+  color: var(--primary-ink);
+  flex: none;
+}
+.lair-fold__text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.lair-fold__title {
+  font-family: var(--font-display);
+  font-size: var(--t-lg);
+  line-height: 1.2;
+}
+.lair-fold__hint {
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lair-fold__chev {
+  width: 18px;
+  height: 18px;
+  color: var(--ink-3);
+  transition: transform 0.2s;
+  flex: none;
+}
+.lair-fold[open] > summary .lair-fold__chev {
+  transform: rotate(90deg);
+}
+.lair-fold__body {
+  display: grid;
+  gap: var(--s3);
+  padding: 0 var(--s4) var(--s4);
+}
+.lair-sections {
+  display: grid;
+  gap: var(--s2);
+}
