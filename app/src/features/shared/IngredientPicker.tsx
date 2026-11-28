@@ -301,7 +301,7 @@ export default function IngredientPicker({
           )}
           <label className="search">
             <Search aria-hidden="true" />
-            <input className="input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar en la despensa y la tabla de purinas" aria-label="Buscar ingrediente" />
+            <input className="input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar en la despensa y la tabla de purinas" aria-label="Buscar ingrediente" data-autofocus />
           </label>
           <div className="inline">
             <button className="btn btn--soft btn--sm" onClick={() => setView('barcode')}>

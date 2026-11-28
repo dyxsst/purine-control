@@ -31,6 +31,12 @@
 }
 
 /* ---------- bottom nav (mobile) / rail (desktop) ---------- */
+/* While typing on a phone the keyboard shrinks the page, so the bottom nav would ride on top of it. */
+@media (pointer: coarse) and (max-width: 959px) {
+  body:has(:is(textarea, input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'])):focus) .nav {
+    display: none;
+  }
+}
 .nav {
   position: fixed;
   left: 0;

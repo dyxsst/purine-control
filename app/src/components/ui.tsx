@@ -26,22 +26,33 @@ export function Sheet({
 }) {
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
+  // Parents usually pass a new onClose on every render. Keep the latest one in a ref so the open
+  // effect below runs exactly once: re-running it moved focus out of the sheet and back on every
+  // parent render, which made phones open and close the keyboard in a loop.
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     const node = ref.current;
-    const focusable = node?.querySelector<HTMLElement>('input, textarea, select, button:not([data-close])');
-    (focusable ?? node)?.focus({ preventScroll: true });
+    const touch = window.matchMedia('(pointer: coarse)').matches;
+    // Focus the dialog itself. A field marked data-autofocus gets focus only with a physical
+    // keyboard; on phones that would pop the on-screen keyboard over the sheet.
+    const field = touch ? null : node?.querySelector<HTMLElement>('[data-autofocus]');
+    (field ?? node)?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') closeRef.current();
     };
     document.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';
     return () => {
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = '';
-      prev?.focus?.({ preventScroll: true });
+      // Return focus where it was, except to a text field on a phone (it would reopen the keyboard).
+      if (prev?.isConnected && !(touch && prev.matches('input, textarea, [contenteditable="true"]'))) prev.focus({ preventScroll: true });
     };
-  }, [onClose]);
+  }, []);
 
   return createPortal(
     <div className="sheet-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

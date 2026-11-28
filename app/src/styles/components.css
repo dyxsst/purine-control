@@ -389,7 +389,8 @@ button.row:hover {
 .sheet {
   position: relative;
   width: min(100%, 40rem);
-  max-height: min(92dvh, 900px);
+  /* % of the fixed scrim, which shrinks with the on-screen keyboard (interactive-widget=resizes-content) */
+  max-height: min(calc(100% - var(--s4)), 900px);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--s3) var(--s5) calc(var(--s6) + var(--safe-b));
