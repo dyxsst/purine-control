@@ -4,7 +4,7 @@ import { createStore, del, get, set } from 'idb-keyval';
 import type { EncodedAudio, EncodedImage } from '../lib/media';
 import type { Meal } from '../lib/types';
 import { analyzeMeal } from '../ai/analyze';
-import { aiStatus } from '../ai/provider';
+import { TRANSIENT_AI_ERRORS, aiStatus, classifyError, type AIError } from '../ai/provider';
 import { saveMeal } from './actions';
 import { toast, useApp } from './store';
 import { dayMeals } from '../lib/stats';
@@ -22,8 +22,11 @@ export function keepPendingMedia(mealId: string, media: PendingMedia) {
 }
 
 let running = false;
+let pausedUntil = 0;
+let lastError: AIError | null = null;
 
 export async function analyzePending(date: string, meal: Meal, quiet = false): Promise<boolean> {
+  lastError = null;
   const media = ((await get<PendingMedia>(meal.id, store).catch(() => undefined)) ?? { images: [] }) as PendingMedia;
   try {
     const result = await analyzeMeal({ text: meal.description ?? '', images: media.images, audio: media.audio }, useApp.getState().library);
@@ -42,21 +45,31 @@ export async function analyzePending(date: string, meal: Meal, quiet = false): P
     if (!quiet) toast(`Analicé «${result.name}»`, { tone: 'ok' });
     return true;
   } catch (err) {
-    if (!quiet) toast((err as Error).message, { tone: 'danger' });
+    lastError = classifyError(err);
+    if (!quiet) toast(lastError.message, { tone: 'danger' });
     return false;
   }
 }
 
-/** Analyze every pending meal in the loaded diary pages, one at a time. */
+/**
+ * Analyze every pending meal in the loaded diary pages, one at a time. Stops at the first
+ * passing problem (no connection, busy or rate-limited model) and waits before trying again,
+ * so opening the diary doesn't spend the AI quota on meals that will fail anyway.
+ */
 export async function analyzeAllPending() {
-  if (running || !aiStatus().available || !navigator.onLine) return;
+  if (running || Date.now() < pausedUntil || !aiStatus().available || !navigator.onLine) return;
   running = true;
   try {
     const days = [...useApp.getState().days.values()];
     let done = 0;
-    for (const d of days) {
+    outer: for (const d of days) {
       for (const m of dayMeals(d)) {
-        if (m.status === 'pending' && (await analyzePending(d.date, m, true))) done++;
+        if (m.status !== 'pending') continue;
+        if (await analyzePending(d.date, m, true)) done++;
+        else if (lastError && TRANSIENT_AI_ERRORS.has(lastError.kind)) {
+          pausedUntil = Date.now() + (lastError.kind === 'quota' ? 15 : 2) * 60_000;
+          break outer;
+        }
       }
     }
     if (done) toast(`Analicé ${done} ${done === 1 ? 'comida pendiente' : 'comidas pendientes'}`, { tone: 'ok' });
