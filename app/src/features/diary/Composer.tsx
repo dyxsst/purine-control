@@ -4,7 +4,7 @@ import { cloneIngredients, logFromHoard, logMeal } from '../../data/actions';
 import { keepPendingMedia } from '../../data/pending';
 import { toast, useApp } from '../../data/store';
 import { analyzeMeal } from '../../ai/analyze';
-import type { AIError } from '../../ai/provider';
+import { TRANSIENT_AI_ERRORS, type AIError } from '../../ai/provider';
 import { encodeImage, thumbnailFromDataUrl, type EncodedAudio, type EncodedImage } from '../../lib/media';
 import { matchesQuery } from '../../lib/normalize';
 import { fmt } from '../../lib/nutrients';
@@ -148,7 +148,7 @@ export default function Composer({ date }: { date: string }) {
       reset();
     } catch (err) {
       const e = err as AIError;
-      if (e.kind === 'offline') savePending(e.message);
+      if (TRANSIENT_AI_ERRORS.has(e.kind)) savePending(`${e.message} La guardé como pendiente y la analizo más tarde.`);
       else setError(e.message || 'No pude analizar la comida.');
     } finally {
       setBusy(false);

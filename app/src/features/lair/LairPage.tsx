@@ -31,7 +31,7 @@ import { CONDITION_LABELS } from '../../data/defaults';
 import { signInWithGoogle, signOutKeeper } from '../../data/session';
 import { getRepo, toast, useApp } from '../../data/store';
 import { REFERENCE_CITATION } from '../../data/purineReference';
-import { aiStatus, getOwnKey, getPreferredVia, runAI, setOwnKey, setPreferredVia } from '../../ai/provider';
+import { aiStatus, getOwnKey, getPreferredVia, readAILog, runAI, setOwnKey, setPreferredVia, type AIErrorKind, type AILogEntry } from '../../ai/provider';
 import { BADGES } from '../../lib/badges';
 import { download, mealsCsv } from '../../lib/csv';
 import { ACTIVITY_LABELS, PURINE_PRESETS, computeLimits } from '../../lib/limits';
@@ -288,18 +288,25 @@ function AISettings() {
   const [model, setModel] = useState(settings?.model ?? '');
   const [lite, setLite] = useState(settings?.liteModel ?? '');
   const [testing, setTesting] = useState(false);
+  const [log, setLog] = useState<AILogEntry[]>(readAILog);
   const hasKey = !!getOwnKey();
   const canFirebase = isFirebaseConfigured && backend === 'firebase';
 
+  // Tests the main model, the one that reads meals.
   const test = async () => {
     setTesting(true);
+    const since = Date.now();
     try {
-      const r = await runAI<{ ok?: boolean }>({ tier: 'lite', system: 'Reply with JSON.', parts: [{ text: 'Responde {"ok": true}' }], schema: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'] } });
-      toast(r.ok ? 'La IA respondió. Todo listo.' : 'La IA respondió algo raro.', { tone: r.ok ? 'ok' : 'warn' });
+      const r = await runAI<{ ok?: boolean }>({ tier: 'main', system: 'Reply with JSON.', parts: [{ text: 'Responde {"ok": true}' }], schema: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'] } });
+      const runs = readAILog().filter((x) => x.at >= since);
+      const answered = runs.find((x) => x.ok);
+      const note = runs.some((x) => !x.ok) ? ' El modelo principal falló y respondió el ligero.' : '';
+      toast(r.ok && answered ? `La IA respondió en ${secs(answered.ms)} (${answered.model}).${note}` : 'La IA respondió algo raro.', { tone: r.ok && !note ? 'ok' : 'warn' });
     } catch (err) {
       toast((err as Error).message, { tone: 'danger' });
     } finally {
       setTesting(false);
+      setLog(readAILog());
     }
   };
 
@@ -382,9 +389,44 @@ function AISettings() {
       <button className="btn" onClick={test} disabled={!aiStatus().available || testing}>
         {testing ? <span className="spinner" /> : <Bot />} Probar la conexión
       </button>
+      {log.length > 0 && (
+        <details className="details">
+          <summary>
+            <Bot /> Últimas solicitudes a la IA
+          </summary>
+          <ul className="ai-log">
+            {log.map((x) => (
+              <li key={`${x.at}-${x.model}`} title={x.detail}>
+                <span className="num">{new Date(x.at).toLocaleTimeString('es-PA', { hour: 'numeric', minute: '2-digit' })}</span>
+                <span className="ai-log__model">{x.model.replace(/^gemini-/, '')}</span>
+                <span className="num">{secs(x.ms)}</span>
+                <span className={`tag tag--${x.ok ? 'ok' : 'danger'}`}>{x.ok ? 'Bien' : `${KIND_LABEL[x.kind ?? 'unknown']}${x.status ? ` (${x.status})` : ''}`}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="muted" style={{ fontSize: 'var(--t-xs)' }}>
+            Solo en este dispositivo. Si se repite «límite de uso», revisa la cuota del proyecto en Google AI Studio: la gratuita se renueva cada día.
+          </p>
+        </details>
+      )}
     </div>
   );
 }
+
+const secs = (ms: number) => `${(ms / 1000).toLocaleString('es-PA', { maximumFractionDigits: 1 })} s`;
+
+const KIND_LABEL: Record<AIErrorKind, string> = {
+  unavailable: 'Sin IA',
+  offline: 'Sin conexión',
+  busy: 'Saturada',
+  timeout: 'Tardó demasiado',
+  auth: 'Rechazada',
+  model: 'Modelo no disponible',
+  quota: 'Límite de uso',
+  invalid: 'Solicitud rechazada',
+  empty: 'Sin respuesta',
+  unknown: 'Error',
+};
 
 // ---------------------------------------------------------------- trophies + stats
 

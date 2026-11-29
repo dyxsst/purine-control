@@ -320,3 +320,30 @@ code {
   display: grid;
   gap: var(--s2);
 }
+
+/* AI diagnostics: one grid so time, model, duration and result line up across rows */
+.ai-log {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: var(--s2) var(--s3);
+  align-items: center;
+  margin: var(--s3) 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--t-sm);
+}
+.ai-log li {
+  display: contents;
+}
+.ai-log li > :nth-child(3) {
+  text-align: right;
+}
+.ai-log .tag {
+  justify-self: start;
+}
+.ai-log__model {
+  overflow: hidden;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
