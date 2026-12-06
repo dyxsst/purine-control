@@ -1,7 +1,7 @@
 // DEV ONLY: canned Gemini answers so the AI flows can be exercised without a network.
 // Enabled with localStorage['pc.mockAI'] = '1' while running `npm run dev`. Never bundled in production.
 import type { AIRequest } from './provider';
-import { AMEND_SCHEMA, MEAL_SCHEMA, ORACLE_SCHEMA, PURINE_ESTIMATE_SCHEMA, REPORT_SCHEMA } from './schemas';
+import { AMEND_SCHEMA, MEALS_SCHEMA, MEAL_SCHEMA, ORACLE_SCHEMA, PURINE_ESTIMATE_SCHEMA, REPORT_SCHEMA } from './schemas';
 import { matchReference } from './resolve';
 
 const p = (calories: number, purines: number, protein: number, carbs: number, fat: number, fiber: number, sodium: number, sugar: number) => ({
@@ -28,7 +28,8 @@ const ing = (name: string, quantity: number, unit: string, grams: number, per100
 });
 
 export async function mockAI<T>(req: AIRequest): Promise<T> {
-  await new Promise((r) => setTimeout(r, 600));
+  // localStorage['pc.mockDelay'] = ms simulates a slow model.
+  await new Promise((r) => setTimeout(r, Number(localStorage.getItem('pc.mockDelay')) || 600));
   const text = req.parts.map((x) => ('text' in x ? x.text : '')).join(' ');
   if (req.schema === MEAL_SCHEMA) {
     const said = /Texto del guardián: """([^"]*)"""/.exec(text)?.[1] ?? '';
@@ -40,6 +41,20 @@ export async function mockAI<T>(req: AIRequest): Promise<T> {
         ing('Pechuga de pollo', 120, 'g', 120, p(165, 141, 31, 0, 3.6, 0, 74, 0), 'pollo_pechuga'),
         ing('Aguacate', 0.5, 'unidad', 75, p(160, 18, 2, 8.5, 14.7, 6.7, 7, 0.7), 'aguacate'),
       ],
+    } as T;
+  }
+  if (req.schema === MEALS_SCHEMA) {
+    // One canned drink or plate per "MEAL mN" block.
+    const blocks = [...text.matchAll(/MEAL (m\d+)[^\n]*\n(?:Texto del guardián: """([^"]*)""")?/g)];
+    return {
+      meals: blocks.map(([, id, said = '']) => ({
+        id,
+        mealName: said ? said.charAt(0).toUpperCase() + said.slice(1, 40) : 'Comida pendiente',
+        note: '',
+        ingredients: /cerveza|coca|refresco|jugo/i.test(said)
+          ? [ing(said.slice(0, 30) || 'Bebida', 355, 'ml', 355, p(43, 6, 0.5, 3.6, 0, 0, 4, 0))]
+          : [ing('Arroz blanco cocido', 1, 'taza', 158, p(130, 9, 2.7, 28.2, 0.3, 0.4, 1, 0.1), 'arroz_blanco_cocido'), ing('Pechuga de pollo', 120, 'g', 120, p(165, 141, 31, 0, 3.6, 0, 74, 0), 'pollo_pechuga')],
+      })),
     } as T;
   }
   if (req.schema === AMEND_SCHEMA) {

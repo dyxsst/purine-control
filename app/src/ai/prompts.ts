@@ -1,4 +1,5 @@
-import type { LibraryItem } from '../lib/types';
+import type { LibraryItem, MealType } from '../lib/types';
+import { MEAL_LABELS } from '../lib/nutrients';
 import { PURINE_REFERENCE } from '../data/purineReference';
 
 const COUNT_UNITS = /^(unidad|unidades|rebanada|rebanadas|taza|tazas|cucharada|cucharadas|cucharadita|cucharaditas|porcion|porción|lata|vaso|botella|pieza)$/i;
@@ -50,6 +51,29 @@ ${pantryContext(library)}
 
 REFERENCE (id | name | form | mg purines per 100 g):
 ${referenceContext()}`;
+}
+
+export const MEALS_SYSTEM = `${MEAL_SYSTEM}
+SEVERAL MEALS
+- This request holds several separate meals. Each starts with "MEAL <id>" and is followed by its own photos or recording, if any.
+- Analyze every meal on its own and never move ingredients from one meal to another.
+- Return exactly one entry per meal in "meals", with its id exactly as given.`;
+
+/** Pantry and reference go once per request, before the meals. */
+export function mealsContext(library: Iterable<LibraryItem>): string {
+  return `PANTRY (key | name | portions):
+${pantryContext(library)}
+
+REFERENCE (id | name | form | mg purines per 100 g):
+${referenceContext()}`;
+}
+
+export function mealsEntry(tag: string, meal: { text: string; images: unknown[]; audio?: unknown; type?: MealType }): string {
+  const lines = [`MEAL ${tag}${meal.type ? ` (${MEAL_LABELS[meal.type].label})` : ''}`];
+  lines.push(meal.text.trim() ? `Texto del guardián: """${meal.text.trim()}"""` : 'Sin texto.');
+  if (meal.images.length) lines.push(meal.images.length === 1 ? 'Sigue 1 foto de esta comida.' : `Siguen ${meal.images.length} fotos de esta comida.`);
+  if (meal.audio) lines.push('Sigue una grabación de voz de esta comida.');
+  return lines.join('\n');
 }
 
 export const AMEND_SYSTEM = `You correct a meal that was already logged in "Purine Control". The keeper explains what was wrong (text and/or photos, maybe a nutrition label).

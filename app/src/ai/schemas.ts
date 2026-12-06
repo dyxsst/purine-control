@@ -46,6 +46,25 @@ export const MEAL_SCHEMA = {
   required: ['mealName', 'note', 'ingredients'],
 };
 
+/** Several pending meals in one request; each entry carries back the id it was given. */
+export const MEALS_SCHEMA = {
+  type: 'object',
+  properties: {
+    meals: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: str('The meal id exactly as given, e.g. "m1".'),
+          ...MEAL_SCHEMA.properties,
+        },
+        required: ['id', ...MEAL_SCHEMA.required],
+      },
+    },
+  },
+  required: ['meals'],
+};
+
 export const AMEND_SCHEMA = {
   type: 'object',
   properties: {

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
-import { Camera, ImagePlus, Mic, MicOff, Refrigerator, ScanBarcode, Sparkles, X } from 'lucide-react';
+import { Camera, Clock, ImagePlus, Mic, MicOff, Refrigerator, ScanBarcode, Sparkles, X } from 'lucide-react';
 import { cloneIngredients, logFromHoard, logMeal } from '../../data/actions';
-import { keepPendingMedia } from '../../data/pending';
+import { completePending, inFlight, keepPendingMedia } from '../../data/pending';
 import { toast, useApp } from '../../data/store';
 import { analyzeMeal } from '../../ai/analyze';
 import { TRANSIENT_AI_ERRORS, type AIError } from '../../ai/provider';
@@ -38,6 +38,9 @@ export default function Composer({ date }: { date: string }) {
   const [focus, setFocus] = useState(false);
   const [active, setActive] = useState(-1);
   const baseText = useRef('');
+  // The analysis on its way. "Guardar para después" detaches it: the meal is saved as pending at
+  // once, and if the answer still arrives, it completes that pending meal.
+  const job = useRef<{ detached: boolean; pendingId: string; savePending: (why: string) => string } | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
 
@@ -131,14 +134,21 @@ export default function Composer({ date }: { date: string }) {
       keepPendingMedia(meal.id, { images, audio: audio ?? undefined });
       toast(why, { tone: 'warn' });
       reset();
+      return meal.id;
     };
 
-    if (!ai.available) return savePending('La guardé como pendiente. Conecta la IA en Guarida para analizarla.');
-    if (!navigator.onLine) return savePending('Sin conexión: la guardé como pendiente y la analizo al volver.');
+    if (!ai.available) return void savePending('La guardé como pendiente. Conecta la IA en Guarida para analizarla.');
+    if (!navigator.onLine) return void savePending('Sin conexión: la guardé como pendiente y la analizo al volver.');
 
+    const current = { detached: false, pendingId: '', savePending };
+    job.current = current;
     setBusy(true);
     try {
       const r = await analyzeMeal({ text, images, audio: audio ?? undefined }, library);
+      if (current.detached) {
+        if (completePending(current.pendingId, r)) toast(`Analicé «${r.name}»`, { tone: 'ok' });
+        return;
+      }
       const meal = logMeal(
         date,
         { type, name: r.name, description: text.trim() || undefined, ingredients: r.ingredients, method, photos: photos?.filter(Boolean), note: r.note, status: 'ok' },
@@ -147,12 +157,27 @@ export default function Composer({ date }: { date: string }) {
       toast(`Anotado: ${meal.name}, ${fmt(meal.totals.purines)} mg de purinas`, { tone: 'ok' });
       reset();
     } catch (err) {
+      if (current.detached) return; // it stays pending
       const e = err as AIError;
       if (TRANSIENT_AI_ERRORS.has(e.kind)) savePending(`${e.message} La guardé como pendiente y la analizo más tarde.`);
       else setError(e.message || 'No pude analizar la comida.');
     } finally {
-      setBusy(false);
+      if (current.detached) inFlight.delete(current.pendingId);
+      if (job.current === current) {
+        job.current = null;
+        setBusy(false);
+      }
     }
+  };
+
+  const saveForLater = () => {
+    const current = job.current;
+    if (!current || current.detached) return;
+    current.detached = true;
+    current.pendingId = current.savePending('La guardé como pendiente. Si la IA responde en el próximo minuto, la completo sola.');
+    inFlight.add(current.pendingId);
+    job.current = null;
+    setBusy(false);
   };
 
   const onPicked = (r: PickResult) => {
@@ -234,48 +259,51 @@ export default function Composer({ date }: { date: string }) {
             )}
           </div>
         )}
-        <div className="composer__tools">
-          <button className="icon-btn icon-btn--quiet" onClick={() => cameraRef.current?.click()} aria-label="Tomar foto" disabled={busy || images.length >= 4}>
-            <Camera />
-          </button>
-          <button className="icon-btn icon-btn--quiet" onClick={() => galleryRef.current?.click()} aria-label="Elegir fotos" disabled={busy || images.length >= 4}>
-            <ImagePlus />
-          </button>
-          {voice.mode !== 'none' && (
-            <button
-              className="icon-btn icon-btn--quiet"
-              aria-pressed={voice.listening}
-              aria-label={voice.listening ? 'Detener dictado' : voice.mode === 'speech' ? 'Dictar' : 'Grabar nota de voz'}
-              disabled={busy}
-              onClick={() => {
-                if (voice.listening) voice.stop();
-                else {
-                  baseText.current = text;
-                  voice.start().catch(() => setError('No pude usar el micrófono.'));
-                }
-              }}
-            >
-              {voice.listening ? <MicOff /> : <Mic />}
+        {busy ? (
+          <div className="composer__tools composer__tools--busy">
+            <span className="composer__status" role="status">
+              <span className="spinner" /> Analizando con IA…
+            </span>
+            <button className="btn btn--soft composer__go" onClick={saveForLater}>
+              <Clock /> Guardar para después
             </button>
-          )}
-          <button className="icon-btn icon-btn--quiet" onClick={() => setPicker({ start: 'barcode' })} aria-label="Escanear código de barras" disabled={busy}>
-            <ScanBarcode />
-          </button>
-          <button className="icon-btn icon-btn--quiet" onClick={() => setPicker({ start: 'search' })} aria-label="Armar desde la despensa" disabled={busy}>
-            <Refrigerator />
-          </button>
-          <button className="btn btn--primary composer__go" onClick={submit} disabled={busy || (!text.trim() && !images.length && !audio)}>
-            {busy ? (
-              <>
-                <span className="spinner" /> Analizando
-              </>
-            ) : (
-              <>
-                <Sparkles /> ¡Anótalo!
-              </>
+          </div>
+        ) : (
+          <div className="composer__tools">
+            <button className="icon-btn icon-btn--quiet" onClick={() => cameraRef.current?.click()} aria-label="Tomar foto" disabled={busy || images.length >= 4}>
+              <Camera />
+            </button>
+            <button className="icon-btn icon-btn--quiet" onClick={() => galleryRef.current?.click()} aria-label="Elegir fotos" disabled={busy || images.length >= 4}>
+              <ImagePlus />
+            </button>
+            {voice.mode !== 'none' && (
+              <button
+                className="icon-btn icon-btn--quiet"
+                aria-pressed={voice.listening}
+                aria-label={voice.listening ? 'Detener dictado' : voice.mode === 'speech' ? 'Dictar' : 'Grabar nota de voz'}
+                disabled={busy}
+                onClick={() => {
+                  if (voice.listening) voice.stop();
+                  else {
+                    baseText.current = text;
+                    voice.start().catch(() => setError('No pude usar el micrófono.'));
+                  }
+                }}
+              >
+                {voice.listening ? <MicOff /> : <Mic />}
+              </button>
             )}
-          </button>
-        </div>
+            <button className="icon-btn icon-btn--quiet" onClick={() => setPicker({ start: 'barcode' })} aria-label="Escanear código de barras" disabled={busy}>
+              <ScanBarcode />
+            </button>
+            <button className="icon-btn icon-btn--quiet" onClick={() => setPicker({ start: 'search' })} aria-label="Armar desde la despensa" disabled={busy}>
+              <Refrigerator />
+            </button>
+            <button className="btn btn--primary composer__go" onClick={submit} disabled={!text.trim() && !images.length && !audio}>
+              <Sparkles /> ¡Anótalo!
+            </button>
+          </div>
+        )}
       </div>
       {voice.listening && <p className="composer__hint" role="status">Te escucho… {voice.mode === 'record' ? 'toca el micrófono para terminar.' : ''}</p>}
       {error && (

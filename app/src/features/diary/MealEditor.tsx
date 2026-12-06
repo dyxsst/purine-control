@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { ImagePlus, Plus, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
-import { Seg, Sheet, ask } from '../../components/ui';
+import { NumberField, Seg, Sheet, ask } from '../../components/ui';
 import { moveMeal, putLibrary, saveMeal } from '../../data/actions';
 import { toast, useApp } from '../../data/store';
 import { amendMeal, analyzeMeal } from '../../ai/analyze';
@@ -134,13 +134,13 @@ export default function MealEditor({ date, meal, onClose }: { date: string; meal
                 <span className="edit-ings__name">{ing.name}</span>
                 <label className="edit-ings__field">
                   <span className="sr-only">Cantidad de {ing.name}</span>
-                  <input type="number" inputMode="decimal" min={0} step="any" value={ing.quantity} onChange={(e) => setIng(idx, withAmount(ing, Number(e.target.value)))} />
+                  <NumberField value={ing.quantity} onValue={(n) => setIng(idx, withAmount(ing, n))} />
                   <span>{ing.unit}</span>
                 </label>
                 {ing.unit !== 'g' && (
                   <label className="edit-ings__field">
                     <span className="sr-only">Gramos de {ing.name}</span>
-                    <input type="number" inputMode="decimal" min={0} step="any" value={ing.grams} onChange={(e) => setIng(idx, withAmount(ing, ing.quantity, Number(e.target.value)))} />
+                    <NumberField value={ing.grams} onValue={(n) => setIng(idx, withAmount(ing, ing.quantity, n))} />
                     <span>g</span>
                   </label>
                 )}

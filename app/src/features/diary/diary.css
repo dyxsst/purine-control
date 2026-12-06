@@ -329,6 +329,49 @@
   font-size: var(--t-xs);
   color: var(--ink-3);
 }
+.composer__tools--busy {
+  justify-content: space-between;
+}
+.composer__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+
+/* ---------- pending meals */
+.pending-banner {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border: 1px solid color-mix(in oklab, var(--warn) 45%, transparent);
+  border-radius: var(--r-md);
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+.pending-banner__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-weight: 600;
+}
+.pending-banner__head > span {
+  flex: 1;
+}
+.pending-banner__head svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.pending-banner__days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.pending-banner__days .chip[aria-current] {
+  border-color: var(--warn);
+}
 .thumb {
   position: relative;
   width: 64px;
