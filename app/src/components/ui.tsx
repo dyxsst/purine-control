@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { create } from 'zustand';
@@ -86,6 +86,48 @@ export function Sheet({
 }
 
 // ---------------------------------------------------------------- Segmented control
+
+// ---------------------------------------------------------------- NumberField
+
+const showNumber = (n: number) => (Number.isFinite(n) ? String(Math.round(n * 100) / 100) : '');
+
+/**
+ * Number input for amounts. Accepts "1,5" as well as "1.5", and never sends an empty or
+ * half-typed value: clearing the field to type a new amount no longer zeroes the ingredient.
+ */
+export function NumberField({
+  value,
+  onValue,
+  min = 0,
+  ...rest
+}: { value: number; onValue: (n: number) => void; min?: number } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type' | 'min'>) {
+  const [text, setText] = useState(() => showNumber(value));
+  const [synced, setSynced] = useState(value);
+  // The value changed from outside (another field, a recalculation): show it.
+  if (value !== synced) {
+    setSynced(value);
+    setText(showNumber(value));
+  }
+  return (
+    <input
+      {...rest}
+      type="text"
+      inputMode="decimal"
+      autoComplete="off"
+      value={text}
+      onChange={(e) => {
+        const t = e.target.value;
+        setText(t);
+        const n = Number(t.replace(',', '.').trim());
+        if (t.trim() !== '' && Number.isFinite(n) && n >= min) {
+          setSynced(n);
+          onValue(n);
+        }
+      }}
+      onBlur={() => setText(showNumber(synced))}
+    />
+  );
+}
 
 export function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; label: string }) {
   return (

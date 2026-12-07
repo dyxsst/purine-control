@@ -1,11 +1,11 @@
-import type { Confidence, Ingredient, LibraryItem, Meal, Nutrients } from '../lib/types';
+import type { Confidence, Ingredient, LibraryItem, Meal, MealType, Nutrients } from '../lib/types';
 import type { EncodedAudio, EncodedImage } from '../lib/media';
 import { normalizeKey } from '../lib/normalize';
 import { toNutrients } from '../lib/nutrients';
 import { withAmount, withPer100 } from '../lib/recalc';
 import { AIError, runAI, type AIPart } from './provider';
-import { AMEND_SCHEMA, MEAL_SCHEMA, PURINE_ESTIMATE_SCHEMA } from './schemas';
-import { AMEND_SYSTEM, MEAL_SYSTEM, PURINE_ESTIMATE_SYSTEM, amendPrompt, mealPrompt, referenceContext } from './prompts';
+import { AMEND_SCHEMA, MEALS_SCHEMA, MEAL_SCHEMA, PURINE_ESTIMATE_SCHEMA } from './schemas';
+import { AMEND_SYSTEM, MEALS_SYSTEM, MEAL_SYSTEM, PURINE_ESTIMATE_SYSTEM, amendPrompt, mealPrompt, mealsContext, mealsEntry, referenceContext } from './prompts';
 import { findPantryItem, findReference, resolveIngredients, type RawIngredient } from './resolve';
 
 export interface AnalyzeInput {
@@ -45,6 +45,54 @@ export async function analyzeMeal(input: AnalyzeInput, library: Map<string, Libr
   const { ingredients, upserts } = resolveIngredients(raw.ingredients ?? [], library);
   if (!ingredients.length) throw new AIError('empty', 'No reconocí comida ahí. Describe qué comiste o prueba con otra foto.');
   return { name: shortName(raw.mealName, input.text || 'Comida'), note: raw.note?.trim() || undefined, ingredients, upserts };
+}
+
+export interface BatchInput extends AnalyzeInput {
+  id: string;
+  type?: MealType;
+}
+
+interface RawBatchMeal {
+  id?: string;
+  mealName?: string;
+  note?: string;
+  ingredients?: RawIngredient[];
+}
+
+/**
+ * Several pending meals in one AI request: each keeps its own text, photos and audio, and the
+ * pantry and reference lists are sent once. Returns a result or an error for every meal id.
+ */
+export async function analyzeMeals(inputs: BatchInput[], library: Map<string, LibraryItem>): Promise<Map<string, AnalyzedMeal | AIError>> {
+  const tags = inputs.map((_, i) => `m${i + 1}`);
+  const parts: AIPart[] = [{ text: mealsContext(library.values()) }];
+  inputs.forEach((m, i) => {
+    parts.push({ text: mealsEntry(tags[i], m) }, ...imageParts(m.images));
+    if (m.audio) parts.push({ inline: { mimeType: m.audio.mimeType, data: m.audio.base64 } });
+  });
+  const raw = await runAI<{ meals?: RawBatchMeal[] }>({ tier: 'main', system: MEALS_SYSTEM, parts, schema: MEALS_SCHEMA });
+  return resolveBatch(
+    inputs.map((m, i) => ({ id: m.id, tag: tags[i], text: m.text })),
+    raw.meals ?? [],
+    library,
+  );
+}
+
+/** The local half of analyzeMeals. Pantry entries created by one meal are reused by the next. */
+export function resolveBatch(meals: { id: string; tag: string; text: string }[], raws: RawBatchMeal[], library: Map<string, LibraryItem>): Map<string, AnalyzedMeal | AIError> {
+  const lib = new Map(library);
+  const out = new Map<string, AnalyzedMeal | AIError>();
+  for (const m of meals) {
+    const raw = raws.find((r) => String(r.id ?? '').trim() === m.tag);
+    const { ingredients, upserts } = resolveIngredients(raw?.ingredients ?? [], lib);
+    if (!raw || !ingredients.length) {
+      out.set(m.id, new AIError('empty', 'No reconocí comida ahí.'));
+      continue;
+    }
+    for (const u of upserts) lib.set(u.key, u);
+    out.set(m.id, { name: shortName(raw.mealName, m.text || 'Comida'), note: raw.note?.trim() || undefined, ingredients, upserts });
+  }
+  return out;
 }
 
 interface RawOp extends RawIngredient {

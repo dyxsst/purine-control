@@ -1,13 +1,14 @@
-// Meals saved while offline (or without AI) keep their photos/audio on this device
-// until they are analyzed, then the full-size copies are deleted.
+// Meals saved while offline, without AI, or with "Guardar para después" keep their photos/audio on
+// this device until they are analyzed, then the full-size copies are deleted.
 import { createStore, del, get, set } from 'idb-keyval';
 import type { EncodedAudio, EncodedImage } from '../lib/media';
 import type { Meal } from '../lib/types';
-import { analyzeMeal } from '../ai/analyze';
-import { TRANSIENT_AI_ERRORS, aiStatus, classifyError, type AIError } from '../ai/provider';
+import { analyzeMeal, analyzeMeals, type AnalyzedMeal } from '../ai/analyze';
+import { AIError, TRANSIENT_AI_ERRORS, aiStatus, classifyError } from '../ai/provider';
 import { saveMeal } from './actions';
 import { toast, useApp } from './store';
 import { dayMeals } from '../lib/stats';
+import { chunkPending } from '../lib/batch';
 
 const store = createStore('purine-control-pending', 'media');
 
@@ -21,59 +22,128 @@ export function keepPendingMedia(mealId: string, media: PendingMedia) {
   set(mealId, media, store).catch(() => undefined);
 }
 
-let running = false;
-let pausedUntil = 0;
-let lastError: AIError | null = null;
+const loadMedia = async (id: string): Promise<PendingMedia> => (await get<PendingMedia>(id, store).catch(() => undefined)) ?? { images: [] };
 
-export async function analyzePending(date: string, meal: Meal, quiet = false): Promise<boolean> {
-  lastError = null;
-  const media = ((await get<PendingMedia>(meal.id, store).catch(() => undefined)) ?? { images: [] }) as PendingMedia;
+/** A copied pending meal gets its own copy of the photos and audio. */
+export async function copyPendingMedia(fromId: string, toId: string) {
+  const media = await get<PendingMedia>(fromId, store).catch(() => undefined);
+  if (media) await set(toId, media, store).catch(() => undefined);
+}
+
+/** Pending meals whose request is still on its way (the composer's "Guardar para después"). */
+export const inFlight = new Set<string>();
+
+function findMeal(id: string): { date: string; meal: Meal } | null {
+  for (const d of useApp.getState().days.values()) {
+    const meal = d.meals?.[id];
+    if (meal) return { date: d.date, meal };
+  }
+  return null;
+}
+
+/** Writes an analysis into a pending meal, wherever it is now. False if it was deleted or is done. */
+export function completePending(id: string, result: AnalyzedMeal): boolean {
+  const found = findMeal(id);
+  if (!found || found.meal.status !== 'pending') return false;
+  const { date, meal } = found;
+  saveMeal(
+    date,
+    {
+      ...meal,
+      name: meal.name.startsWith('Pendiente') || !meal.name ? result.name : meal.name,
+      ingredients: result.ingredients,
+      note: result.note,
+      status: 'ok',
+    },
+    result.upserts,
+  );
+  del(id, store).catch(() => undefined);
+  return true;
+}
+
+/** Analyze one pending meal now (its own "Analizar ahora" button). */
+export async function analyzePending(meal: Meal): Promise<boolean> {
+  const media = await loadMedia(meal.id);
+  inFlight.add(meal.id); // keeps "Analizar todas" from sending it twice
   try {
     const result = await analyzeMeal({ text: meal.description ?? '', images: media.images, audio: media.audio }, useApp.getState().library);
-    saveMeal(
-      date,
-      {
-        ...meal,
-        name: meal.name.startsWith('Pendiente') || !meal.name ? result.name : meal.name,
-        ingredients: result.ingredients,
-        note: result.note,
-        status: 'ok',
-      },
-      result.upserts,
-    );
-    del(meal.id, store).catch(() => undefined);
-    if (!quiet) toast(`Analicé «${result.name}»`, { tone: 'ok' });
+    completePending(meal.id, result);
+    toast(`Analicé «${result.name}»`, { tone: 'ok' });
     return true;
   } catch (err) {
-    lastError = classifyError(err);
-    if (!quiet) toast(lastError.message, { tone: 'danger' });
+    toast(classifyError(err).message, { tone: 'danger' });
     return false;
+  } finally {
+    inFlight.delete(meal.id);
   }
 }
 
+/** Pending meals in the loaded diary, oldest first, minus those already being analyzed. */
+export function pendingMeals(): Meal[] {
+  const out: Meal[] = [];
+  for (const d of useApp.getState().days.values()) for (const m of dayMeals(d)) if (m.status === 'pending' && !inFlight.has(m.id)) out.push(m);
+  return out.sort((a, b) => a.createdAt - b.createdAt);
+}
+
+export interface PendingRun {
+  done: number;
+  left: number;
+  error?: AIError;
+}
+
+let current: Promise<PendingRun> | null = null;
+let pausedUntil = 0;
+let wantsReport = false;
+
+const plural = (n: number) => (n === 1 ? '1 comida pendiente' : `${n} comidas pendientes`);
+
 /**
- * Analyze every pending meal in the loaded diary pages, one at a time. Stops at the first
- * passing problem (no connection, busy or rate-limited model) and waits before trying again,
- * so opening the diary doesn't spend the AI quota on meals that will fail anyway.
+ * Analyze the pending meals several at a time: up to 5 meals (or 8 photos and recordings) per AI
+ * request, so a backlog costs one or two requests of the daily quota instead of one per meal.
+ * Stops at the first error; after a passing problem, automatic runs wait 2 minutes (15 after a
+ * quota error). `manual` is the "Analizar todas" button: it never waits, joins a run already
+ * going, and always gets a message, including the reason when it fails.
  */
-export async function analyzeAllPending() {
-  if (running || Date.now() < pausedUntil || !aiStatus().available || !navigator.onLine) return;
-  running = true;
+export function analyzeAllPending(opts: { manual?: boolean } = {}): Promise<PendingRun> {
+  if (opts.manual) wantsReport = true;
+  if (current) return current;
+  const list = pendingMeals();
+  if (!list.length || (!opts.manual && Date.now() < pausedUntil) || !aiStatus().available || !navigator.onLine) {
+    if (opts.manual && list.length) toast(navigator.onLine ? 'La IA no está conectada.' : 'Sin conexión.', { tone: 'warn' });
+    wantsReport = false;
+    return Promise.resolve({ done: 0, left: list.length });
+  }
+  current = runPending(list).then((r) => {
+    if (r.done) toast(`Analicé ${plural(r.done)}.${r.left ? ` Quedan ${r.left}.` : ''}`, { tone: r.left ? 'warn' : 'ok' });
+    if (wantsReport && r.error) toast(`${r.error.message} ${r.left ? `Quedan ${plural(r.left)}.` : ''}`, { tone: 'warn' });
+    else if (wantsReport && !r.done && r.left) toast('La IA no reconoció comida en las pendientes. Ábrelas y revisa su descripción.', { tone: 'warn' });
+    wantsReport = false;
+    current = null;
+    return r;
+  });
+  return current;
+}
+
+async function runPending(list: Meal[]): Promise<PendingRun> {
+  let done = 0;
   try {
-    const days = [...useApp.getState().days.values()];
-    let done = 0;
-    outer: for (const d of days) {
-      for (const m of dayMeals(d)) {
-        if (m.status !== 'pending') continue;
-        if (await analyzePending(d.date, m, true)) done++;
-        else if (lastError && TRANSIENT_AI_ERRORS.has(lastError.kind)) {
-          pausedUntil = Date.now() + (lastError.kind === 'quota' ? 15 : 2) * 60_000;
-          break outer;
-        }
-      }
+    const items = await Promise.all(
+      list.map(async (meal) => {
+        const media = await loadMedia(meal.id);
+        return { meal, data: media, media: media.images.length + (media.audio ? 1 : 0) };
+      }),
+    );
+    for (const chunk of chunkPending(items)) {
+      const results = await analyzeMeals(
+        chunk.map(({ meal, data }) => ({ id: meal.id, type: meal.type, text: meal.description ?? '', images: data.images, audio: data.audio })),
+        useApp.getState().library,
+      );
+      for (const [id, r] of results) if (!(r instanceof AIError) && completePending(id, r)) done++;
     }
-    if (done) toast(`Analicé ${done} ${done === 1 ? 'comida pendiente' : 'comidas pendientes'}`, { tone: 'ok' });
-  } finally {
-    running = false;
+    return { done, left: list.length - done };
+  } catch (err) {
+    const error = classifyError(err);
+    if (TRANSIENT_AI_ERRORS.has(error.kind)) pausedUntil = Date.now() + (error.kind === 'quota' ? 15 : 2) * 60_000;
+    return { done, left: list.length - done, error };
   }
 }

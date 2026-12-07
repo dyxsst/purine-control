@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeKey, matchesQuery } from './normalize';
 import { mealTotals, scalePer100, withAmount, fallbackGrams } from './recalc';
+import { chunkPending } from './batch';
 import { bmr, computeLimits, evaluate, ruleFor } from './limits';
 import { buildSeries, currentStreak, longestStreak, topPurineSources } from './stats';
 import { addDays, isoWeekId, startOfWeek } from './dates';
@@ -162,5 +163,37 @@ describe('stats', () => {
 describe('csv', () => {
   it('quotes commas, quotes and newlines', () => {
     expect(toCsv([['a', 'b,c', 'd"e', 'f\ng', 1]])).toBe('a,"b,c","d""e","f\ng",1');
+  });
+});
+
+describe('withAmount after clearing the field', () => {
+  const beer: Ingredient = { ...ing('cerveza', 355, N(6, 43)), quantity: 355, unit: 'ml' };
+
+  it('keeps the weight of one unit when the quantity passes through 0', () => {
+    const cleared = withAmount(beer, 0);
+    expect(cleared.grams).toBe(0);
+    const retyped = withAmount(cleared, 500);
+    expect(retyped.grams).toBe(500);
+    expect(retyped.nutrients.purines).toBe(30);
+  });
+
+  it('remembers a weight typed by hand', () => {
+    const can: Ingredient = { ...ing('lata', 355, N(6, 43)), quantity: 1, unit: 'lata' };
+    const custom = withAmount(can, 1, 330);
+    expect(withAmount(withAmount(custom, 0), 2).grams).toBe(660);
+  });
+
+  it('falls back to the unit weight when nothing else is known', () => {
+    expect(withAmount({ ...beer, quantity: 0, grams: 0 }, 250).grams).toBe(250);
+  });
+});
+
+describe('chunkPending', () => {
+  const m = (media: number) => ({ media });
+
+  it('caps meals and media per request, in order', () => {
+    expect(chunkPending([m(0), m(0), m(0), m(0), m(0), m(0)]).map((c) => c.length)).toEqual([5, 1]);
+    expect(chunkPending([m(4), m(4), m(1)]).map((c) => c.map((x) => x.media))).toEqual([[4, 4], [1]]);
+    expect(chunkPending([m(3), m(9), m(0)]).map((c) => c.map((x) => x.media))).toEqual([[3], [9], [0]]);
   });
 });

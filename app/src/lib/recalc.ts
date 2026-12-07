@@ -27,15 +27,18 @@ export function mealTotals(ingredients: Ingredient[]): Nutrients {
   return sumNutrients(ingredients.map((i) => i.nutrients));
 }
 
-/** Change quantity and/or grams of an ingredient; per-100 g values stay frozen. */
+/**
+ * Change quantity and/or grams of an ingredient; per-100 g values stay frozen.
+ * The weight of one unit is remembered (perUnit), so clearing the field to type a new amount
+ * (quantity 0 for a moment) no longer leaves the ingredient at 0 g and 0 mg of purines.
+ */
 export function withAmount(ing: Ingredient, quantity: number, grams?: number): Ingredient {
-  const q = Math.max(0, quantity);
-  let g = grams;
-  if (g === undefined) {
-    g = ing.quantity > 0 ? (ing.grams / ing.quantity) * q : ing.grams;
-  }
+  const q = Math.max(0, Number.isFinite(quantity) ? quantity : 0);
+  const per = ing.quantity > 0 && ing.grams > 0 ? ing.grams / ing.quantity : (ing.perUnit ?? unitGrams(ing.unit));
+  let g = grams !== undefined && Number.isFinite(grams) ? grams : per !== undefined ? per * q : ing.grams;
   g = Math.max(0, Math.round(g * 10) / 10);
-  return { ...ing, quantity: q, grams: g, nutrients: scalePer100(ing.per100, g) };
+  const perUnit = grams !== undefined && q > 0 && g > 0 ? g / q : per;
+  return { ...ing, quantity: q, grams: g, perUnit, nutrients: scalePer100(ing.per100, g) };
 }
 
 /** Swap the per-100 g basis (pantry correction) and recompute this ingredient. */
@@ -57,7 +60,13 @@ const UNIT_GRAMS: Record<string, number> = {
   porcion: 150, porciones: 150,
 };
 
+const unitKey = (unit: string) => (unit || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+
+/** Grams in one unit for measures with a fixed weight (g, ml, oz, taza…); undefined otherwise. */
+export function unitGrams(unit: string): number | undefined {
+  return UNIT_GRAMS[unitKey(unit)];
+}
+
 export function fallbackGrams(quantity: number, unit: string): number {
-  const u = (unit || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
-  return Math.round(quantity * (UNIT_GRAMS[u] ?? 100));
+  return Math.round(quantity * (UNIT_GRAMS[unitKey(unit)] ?? 100));
 }

@@ -44,15 +44,19 @@ export function moveMeal(fromDate: string, toDate: string, meal: Meal): Meal {
   return next;
 }
 
+/** A pending copy stays pending (the caller copies its photos and audio too). */
 export function copyMeal(meal: Meal, toDate: string, type: MealType = meal.type): Meal {
+  const pending = meal.status === 'pending';
   return logMeal(toDate, {
     type,
     name: meal.name,
     description: meal.description,
     ingredients: cloneIngredients(meal.ingredients),
-    method: 'copy',
+    method: pending ? meal.method : 'copy',
     photos: meal.photos,
     legacy: meal.legacy,
+    note: meal.note,
+    ...(pending ? { status: 'pending' as const } : {}),
   });
 }
 

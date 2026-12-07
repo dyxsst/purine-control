@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { resolveIngredients, matchReference } from './resolve';
-import { applyAmendOps } from './analyze';
+import { applyAmendOps, resolveBatch } from './analyze';
+import { AIError } from './provider';
 import { REFERENCE_CITATION } from '../data/purineReference';
 import { mealTotals, scalePer100 } from '../lib/recalc';
 import type { LibraryItem, Meal, Nutrients } from '../lib/types';
@@ -139,5 +140,45 @@ describe('matchReference', () => {
   });
   it('returns nothing when no reference food is named', () => {
     expect(matchReference('Refresco sabor cola')).toBeUndefined();
+  });
+});
+
+describe('resolveBatch (several pending meals in one answer)', () => {
+  const raw = (name: string, grams = 100) => ({
+    name,
+    pantryKey: '',
+    referenceId: '',
+    quantity: grams,
+    unit: 'g',
+    grams,
+    fromLabel: false,
+    confidence: 'media',
+    per100g: { calories: 100, purines: 50, protein: 5, carbs: 10, fat: 2, fiber: 1, sodium: 10, sugar: 1 },
+  });
+
+  it('matches answers by id and reuses a food the previous meal added to the pantry', () => {
+    const out = resolveBatch(
+      [
+        { id: 'a', tag: 'm1', text: 'pan de yuca' },
+        { id: 'b', tag: 'm2', text: 'más pan de yuca' },
+      ],
+      [
+        { id: 'm2', mealName: 'Segundo', note: '', ingredients: [raw('Pan de yuca', 60)] },
+        { id: 'm1', mealName: 'Primero', note: '', ingredients: [raw('Pan de yuca', 50)] },
+      ],
+      new Map(),
+    );
+    const a = out.get('a');
+    const b = out.get('b');
+    if (!a || a instanceof AIError || !b || b instanceof AIError) throw new Error('expected two results');
+    expect(a.name).toBe('Primero');
+    expect(b.ingredients[0].key).toBe(a.ingredients[0].key);
+    // The second meal reused the entry the first created, so its upsert builds on that one.
+    expect(b.upserts.find((u) => u.key === a.ingredients[0].key)?.uses).toBeGreaterThan(a.upserts[0].uses);
+  });
+
+  it('reports a meal the answer left out', () => {
+    const out = resolveBatch([{ id: 'a', tag: 'm1', text: 'x' }], [], new Map());
+    expect(out.get('a')).toBeInstanceOf(AIError);
   });
 });

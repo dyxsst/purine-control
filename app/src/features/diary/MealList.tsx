@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BookmarkPlus, Camera, ChevronDown, Clock, Copy, Mic, Pencil, ScanBarcode, Sparkles, Trash2 } from 'lucide-react';
+import { BookmarkPlus, Camera, CalendarArrowUp, ChevronDown, Clock, Copy, Mic, Pencil, ScanBarcode, Sparkles, Trash2 } from 'lucide-react';
 import { ask } from '../../components/ui';
 import { deleteMeal, hoardFromMeal } from '../../data/actions';
 import { analyzePending } from '../../data/pending';
@@ -11,7 +11,7 @@ import { MEAL_TYPES } from '../../lib/types';
 import { REFERENCE_CITATION } from '../../data/purineReference';
 import { useAI } from '../shared/hooks';
 import MealEditor from './MealEditor';
-import CopySheet from './CopySheet';
+import CopySheet, { type CopyMode } from './CopySheet';
 
 function SourceTag({ ing }: { ing: Ingredient }) {
   if (ing.purineSource === REFERENCE_CITATION) return <span className="tag tag--ok" title={REFERENCE_CITATION}>Referencia</span>;
@@ -33,7 +33,7 @@ function methodIcon(m: Meal) {
 function MealCard({ date, meal }: { date: string; meal: Meal }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [copying, setCopying] = useState(false);
+  const [copying, setCopying] = useState<CopyMode | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const ai = useAI();
   const max = useApp((s) => s.user.limits.purines.max);
@@ -94,7 +94,7 @@ function MealCard({ date, meal }: { date: string; meal: Meal }) {
                 disabled={!ai.available || analyzing}
                 onClick={async () => {
                   setAnalyzing(true);
-                  await analyzePending(date, meal);
+                  await analyzePending(meal);
                   setAnalyzing(false);
                 }}
               >
@@ -156,7 +156,10 @@ function MealCard({ date, meal }: { date: string; meal: Meal }) {
             <button className="btn btn--sm" onClick={() => setEditing(true)}>
               <Pencil /> Editar
             </button>
-            <button className="btn btn--sm" onClick={() => setCopying(true)} disabled={pending}>
+            <button className="btn btn--sm" onClick={() => setCopying('move')}>
+              <CalendarArrowUp /> Mover
+            </button>
+            <button className="btn btn--sm" onClick={() => setCopying('copy')}>
               <Copy /> Copiar
             </button>
             <button className="btn btn--sm" onClick={() => hoardFromMeal(meal)} disabled={pending}>
@@ -172,7 +175,7 @@ function MealCard({ date, meal }: { date: string; meal: Meal }) {
         </div>
       )}
       {editing && <MealEditor date={date} meal={meal} onClose={() => setEditing(false)} />}
-      {copying && <CopySheet meal={meal} onClose={() => setCopying(false)} />}
+      {copying && <CopySheet date={date} meal={meal} mode={copying} onClose={() => setCopying(null)} />}
     </li>
   );
 }

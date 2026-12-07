@@ -9,6 +9,7 @@ import { useAI, useDaySummary } from '../shared/hooks';
 import Composer from './Composer';
 import LairHero from './LairHero';
 import MealList from './MealList';
+import PendingBanner from './PendingBanner';
 import StatusPanel from './StatusPanel';
 import WeekStrip from './WeekStrip';
 import './diary.css';
@@ -61,6 +62,7 @@ export default function DiaryPage() {
         </div>
       </header>
       <WeekStrip date={date} onPick={setDate} />
+      <PendingBanner date={date} />
       <LairHero date={date} />
       <Composer date={date} />
       {meals.length ? (

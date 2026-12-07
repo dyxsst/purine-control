@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeft, PencilLine, Plus, ScanBarcode, Search, Trash2 } from 'lucide-react';
-import { Sheet } from '../../components/ui';
+import { NumberField, Sheet } from '../../components/ui';
 import { useApp } from '../../data/store';
 import { NO_PURINE_DATA, PURINE_REFERENCE, REFERENCE_CITATION, purineTag, type PurineRef } from '../../data/purineReference';
 import type { Ingredient, LibraryItem, MealMethod, Nutrients } from '../../lib/types';
@@ -50,7 +50,9 @@ function AmountStep({ cand, mode, busy, onAdd }: { cand: Candidate; mode: 'meal'
   const [unit, setUnit] = useState(portions[0]?.[0] ?? 'g');
   const [qty, setQty] = useState(portions.length ? 1 : 100);
   const per100: Nutrients = item ? item.per100 : { ...zeroNutrients(), purines: cand.kind === 'reference' ? cand.ref.mg : 0 };
-  const grams = unit === 'g' ? qty : (item?.portions?.[unit] ?? 1) * qty;
+  // ml counts as grams (close enough for drinks); other units use the pantry's learned portions.
+  const byWeight = unit === 'g' || unit === 'ml';
+  const grams = byWeight ? qty : (item?.portions?.[unit] ?? 1) * qty;
   const preview = scalePer100(per100, grams);
   const name = item ? item.name : cand.kind === 'reference' ? cand.ref.name : '';
   const noPurines = item?.purineSource === NO_PURINE_DATA;
@@ -76,7 +78,7 @@ function AmountStep({ cand, mode, busy, onAdd }: { cand: Candidate; mode: 'meal'
       <div className="field-row">
         <label className="field">
           <span>Cantidad</span>
-          <input type="number" inputMode="decimal" min={0} step="any" value={qty} onChange={(e) => setQty(Number(e.target.value))} />
+          <NumberField value={qty} onValue={setQty} />
         </label>
         <label className="field">
           <span>Unidad</span>
@@ -85,10 +87,11 @@ function AmountStep({ cand, mode, busy, onAdd }: { cand: Candidate; mode: 'meal'
             onChange={(e) => {
               const u = e.target.value;
               setUnit(u);
-              setQty(u === 'g' ? Math.round(grams) || 100 : 1);
+              setQty(u === 'g' || u === 'ml' ? Math.round(grams) || 100 : 1);
             }}
           >
             <option value="g">gramos</option>
+            <option value="ml">mililitros</option>
             {portions.map(([u, g]) => (
               <option key={u} value={u}>
                 {u} ({g} g)

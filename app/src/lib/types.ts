@@ -38,6 +38,8 @@ export interface Ingredient {
   source: ValueSource;
   purineSource?: string;
   confidence?: Confidence;
+  /** Grams per one unit, kept so the weight can be rebuilt after the quantity passes through 0. */
+  perUnit?: number;
 }
 
 export type MealMethod = 'ai' | 'ai-photo' | 'ai-voice' | 'hoard' | 'history' | 'copy' | 'manual' | 'oracle' | 'barcode' | 'import';
