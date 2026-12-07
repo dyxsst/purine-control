@@ -167,6 +167,21 @@ async function rewriteMeals(keys: string[], item: LibraryItem, scope: PropagateS
   return count;
 }
 
+/**
+ * Rebuilds each day's ingredient index, which is how pantry fixes find the meals to update.
+ * Meals logged before the putMeal fix left only the last meal's ingredients in it.
+ */
+export async function repairDayKeys(): Promise<number> {
+  const repo = getRepo();
+  const fixes: { date: string; keys: string[] }[] = [];
+  for (const d of await repo.getAllDays()) {
+    const want = dayKeysOf(d);
+    if (want.length !== d.keys.length || want.some((k) => !d.keys.includes(k))) fixes.push({ date: d.date, keys: want });
+  }
+  if (fixes.length) await repo.setDayKeys(fixes);
+  return fixes.length;
+}
+
 export async function updatePantryItem(item: LibraryItem, patch: Partial<LibraryItem>, scope: PropagateScope): Promise<number> {
   const next: LibraryItem = { ...item, ...patch, updatedAt: now() };
   await getRepo().putLibrary([next]);

@@ -12,6 +12,8 @@ import { fmt, NUTRIENT_ORDER, NUTRIENTS, zeroNutrients } from '../../lib/nutrien
 import type { LibraryItem, Nutrients } from '../../lib/types';
 import { stamp } from '../../lib/id';
 import { useAI } from '../shared/hooks';
+import { duplicateGroups, tableFixes } from '../../data/pantryReview';
+import ReviewSheet from './ReviewSheet';
 import '../lair/lair.css';
 import './pantry.css';
 
@@ -318,6 +320,12 @@ export default function PantryPage() {
   const [merging, setMerging] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [showMerge, setShowMerge] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const review = useMemo(() => ({ fixes: tableFixes(library.values()), groups: duplicateGroups(library.values()) }), [library]);
+  const reviewParts = [
+    review.fixes.length && `${review.fixes.length} ${review.fixes.length === 1 ? 'valor distinto' : 'valores distintos'} a la tabla de referencia`,
+    review.groups.length && `${review.groups.length} ${review.groups.length === 1 ? 'grupo' : 'grupos'} de repetidos`,
+  ].filter(Boolean);
 
   const items = useMemo(() => {
     let list = [...library.values()];
@@ -348,6 +356,15 @@ export default function PantryPage() {
           { value: 'reference', label: 'Tabla de purinas' },
         ]}
       />
+      {tab === 'pantry' && reviewParts.length > 0 && (
+        <div className="callout review-callout">
+          <p>Hay {reviewParts.join(' y ')}.</p>
+          <button className="btn btn--sm btn--primary" onClick={() => setReviewing(true)}>
+            <BadgeCheck /> Revisar
+          </button>
+        </div>
+      )}
+      {reviewing && <ReviewSheet fixes={review.fixes} groups={review.groups} onClose={() => setReviewing(false)} />}
       <label className="search">
         <Search aria-hidden="true" />
         <input className="input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tab === 'pantry' ? 'Buscar ingrediente' : 'Buscar alimento o grupo'} aria-label="Buscar" />

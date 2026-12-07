@@ -13,6 +13,7 @@ bootstrap();
 if (import.meta.env.DEV) {
   // Dev-only hooks for automated screenshots.
   import('./data/demoSeed').then((m) => Object.assign(window, { __pcSeed: m.seedDemo }));
+  import('./data/store').then((m) => Object.assign(window, { __pcApp: m.useApp }));
 }
 
 createRoot(document.getElementById('root')!).render(

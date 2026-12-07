@@ -183,3 +183,13 @@ This log continues [`v1/DEVIATIONS.md`](v1/DEVIATIONS.md), which ends at DEV-020
 | **v2** | Dev runs on 5287 and preview on 5288, both with `strictPort`, so a busy port fails loudly instead of moving |
 | **Rationale** | Avoids clashing with other local services |
 | **Impact** | Change `vite.config.ts` if those ports are needed for something else |
+
+### DEV-039: Pantry grounded in the reference table
+
+| Field | Value |
+|-------|-------|
+| **Date** | December 2026 |
+| **v2 before** | A pantry entry always beat the table (DEV-026), including the 528 entries the v1 AI had estimated without one. Onion, tomato and cabbage were 3 to 7 times too high, chicken breast was 175 mg instead of 141.2, and avocado and green pepper were too low. Separately, `putMeal` kept overwriting the day's ingredient index, so pantry fixes missed earlier meals of the same day. |
+| **v2** | An entry named exactly like a reference food (or one of its aliases) takes the measured purines unless the keeper verified it. **Despensa → Revisar** lists those entries and duplicate entries for the same food, then applies both with the keeper's choice of history (all, last 30 days, or none). The day index is written in its own batch write and rebuilt once per device. |
+| **Rationale** | Measured values over old estimates, one entry per food, and history that matches the pantry |
+| **Impact** | On the owner's backup: 47 values fixed, 37 groups merged (537 → 490 entries), and logged purines down about 10% across 191 days. Dishes and verified entries are untouched. |

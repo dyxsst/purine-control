@@ -28,6 +28,8 @@ export interface Repo {
   setWater(date: string, ml: number): Promise<void>;
   /** Overwrites whole day documents (imports, pantry propagation). */
   putDays(days: Day[]): Promise<void>;
+  /** Rewrites only the ingredient index of these days. */
+  setDayKeys(days: { date: string; keys: string[] }[]): Promise<void>;
   putLibrary(items: LibraryItem[]): Promise<void>;
   deleteLibrary(keys: string[]): Promise<void>;
   putHoard(item: HoardItem): Promise<void>;

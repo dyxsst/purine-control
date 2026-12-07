@@ -29,3 +29,55 @@
     --page-max: 46rem;
   }
 }
+
+/* ---------- review */
+.review-callout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s3);
+}
+.review__title {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--t-md);
+}
+.review__title svg {
+  width: 18px;
+  height: 18px;
+}
+.review__hint {
+  font-size: var(--t-sm);
+}
+.review__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.review__list .row {
+  cursor: pointer;
+}
+.review__list input[type='checkbox'] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--primary);
+}
+.review__change {
+  flex: none;
+  font-size: var(--t-sm);
+  white-space: nowrap;
+}
+.review__change s {
+  color: var(--ink-3);
+}
+.review__progress {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}

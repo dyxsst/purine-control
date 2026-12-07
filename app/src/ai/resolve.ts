@@ -117,6 +117,15 @@ export function resolveIngredients(raws: RawIngredient[], library: Map<string, L
         item = { ...item, per100, source: 'label', updatedAt: now };
         source = 'label';
       }
+      // A pantry entry named exactly like a reference food takes the measured purines, unless the
+      // keeper verified it. Entries estimated by v1 (or an older answer) otherwise kept winning.
+      const groundable = !base.locked && base.source !== 'manual' && base.purineSource !== REFERENCE_CITATION;
+      const ref = groundable ? findReference(base.name) : undefined;
+      if (ref && Math.abs(per100.purines - ref.mg) > 0.05) {
+        per100 = { ...per100, purines: ref.mg };
+        purineSource = REFERENCE_CITATION;
+        item = { ...item, per100, purineSource, source: item.source === 'label' ? 'label' : 'reference', updatedAt: now };
+      }
       if (!grams) grams = base.portions?.[unit] ? base.portions[unit] * quantity : fallbackGrams(quantity, unit);
     } else {
       per100 = clampPer100(toNutrients(raw.per100g));
