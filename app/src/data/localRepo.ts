@@ -128,6 +128,14 @@ export class LocalRepo implements Repo {
       return d;
     });
   }
+  async setDayKeys(days: { date: string; keys: string[] }[]) {
+    await this.ready;
+    for (const { date, keys } of days)
+      this.touchDay(date, (d) => {
+        d.keys = keys;
+        return d;
+      });
+  }
   async deleteMeal(date: string, mealId: string) {
     await this.ready;
     this.touchDay(date, (d) => {

@@ -4,6 +4,7 @@ import { applyTheme } from '../lib/theme';
 import { defaultBottles, defaultUser } from './defaults';
 import { isFirebaseConfigured, loadFirebase } from './firebase';
 import { LocalRepo } from './localRepo';
+import { repairDayKeys } from './actions';
 import { deepMerge, type Repo, type Unsub } from './repo';
 import { getRepo, setRepo, toast, useApp } from './store';
 
@@ -68,6 +69,22 @@ function attach(repo: Repo, info: { uid?: string; name?: string; email?: string;
     repo.watchHealth((items) => useApp.setState({ health: items })),
     repo.watchReports((items) => useApp.setState({ reports: items })),
   );
+  if (repo.kind === 'firebase') repairOnce(info.uid ?? 'anon');
+}
+
+/** Once per account and device: rebuild the day index that the old putMeal kept overwriting. */
+function repairOnce(uid: string) {
+  const flag = `pc.repair.dayKeys.${uid}`;
+  try {
+    if (localStorage.getItem(flag)) return;
+  } catch {
+    return;
+  }
+  window.setTimeout(() => {
+    repairDayKeys()
+      .then(() => localStorage.setItem(flag, String(Date.now())))
+      .catch(console.error);
+  }, 4000);
 }
 
 /** Fetch days outside the live window once (history charts, old diary pages). */

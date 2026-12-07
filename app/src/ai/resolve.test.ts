@@ -182,3 +182,38 @@ describe('resolveBatch (several pending meals in one answer)', () => {
     expect(out.get('a')).toBeInstanceOf(AIError);
   });
 });
+
+describe('pantry entries named like a reference food', () => {
+  const raw = (name: string, pantryKey: string) => ({
+    name,
+    pantryKey,
+    referenceId: '',
+    quantity: 100,
+    unit: 'g',
+    grams: 100,
+    fromLabel: false,
+    confidence: 'media',
+    per100g: { calories: 165, purines: 175, protein: 31, carbs: 0, fat: 3.6, fiber: 0, sodium: 74, sugar: 0 },
+  });
+
+  it('take the measured purines instead of an old estimate, and update the pantry', () => {
+    const lib = new Map([['pechuga_pollo', item('pechuga_pollo', 'Pechuga de pollo', N(175, 165), { source: 'import' })]]);
+    const { ingredients, upserts } = resolveIngredients([raw('pechuga de pollo', 'pechuga_pollo')], lib);
+    expect(ingredients[0].per100.purines).toBe(141.2);
+    expect(ingredients[0].purineSource).toBe(REFERENCE_CITATION);
+    expect(upserts[0]).toMatchObject({ source: 'reference', purineSource: REFERENCE_CITATION });
+    expect(upserts[0].per100.calories).toBe(165);
+  });
+
+  it('keep a value the keeper verified', () => {
+    const lib = new Map([['pechuga_pollo', item('pechuga_pollo', 'Pechuga de pollo', N(175, 165), { source: 'manual', locked: true })]]);
+    const { ingredients } = resolveIngredients([raw('pechuga de pollo', 'pechuga_pollo')], lib);
+    expect(ingredients[0].nutrients.purines).toBe(175);
+  });
+
+  it('leave dishes alone', () => {
+    const lib = new Map([['arroz_pollo', item('arroz_pollo', 'Arroz con pollo', N(26, 127), { source: 'import' })]]);
+    const { ingredients } = resolveIngredients([raw('arroz con pollo', 'arroz_pollo')], lib);
+    expect(ingredients[0].nutrients.purines).toBe(26);
+  });
+});

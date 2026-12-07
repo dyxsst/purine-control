@@ -98,13 +98,14 @@ export class FirestoreRepo implements Repo {
 
   async putMeal(date: string, meal: Meal, keys: string[]) {
     // mergeFields replaces this one meal wholesale and leaves the other meals of the day untouched.
-    const data: Record<string, unknown> = { date, meals: { [meal.id]: meal }, updatedAt: Date.now() };
-    const fields: (string | FieldPath)[] = [new FieldPath('meals', meal.id), 'date', 'updatedAt'];
-    if (keys.length) {
-      data.keys = arrayUnion(...keys);
-      fields.push('keys');
-    }
-    await setDoc(this.dayRef(date), data, { mergeFields: fields });
+    // The ingredient index goes in a second write of the same batch: with "keys" inside mergeFields,
+    // Firestore cleared the field before applying arrayUnion, so every meal replaced the day's
+    // index instead of adding to it (and pantry fixes missed earlier meals of that day).
+    const ref = this.dayRef(date);
+    const b = writeBatch(this.db);
+    b.set(ref, { date, meals: { [meal.id]: meal }, updatedAt: Date.now() }, { mergeFields: [new FieldPath('meals', meal.id), 'date', 'updatedAt'] });
+    if (keys.length) b.update(ref, { keys: arrayUnion(...keys) });
+    await b.commit();
   }
   async deleteMeal(date: string, mealId: string) {
     await updateDoc(this.dayRef(date), new FieldPath('meals', mealId), deleteField(), 'updatedAt', Date.now());
@@ -126,6 +127,9 @@ export class FirestoreRepo implements Repo {
 
   async putDays(days: Day[]) {
     await this.batched(days, (b, d) => b.set(this.dayRef(d.date), { ...normalizeDay(d), updatedAt: Date.now() }));
+  }
+  async setDayKeys(days: { date: string; keys: string[] }[]) {
+    await this.batched(days, (b, d) => b.update(this.dayRef(d.date), { keys: d.keys }));
   }
   async putLibrary(items: LibraryItem[]) {
     await this.batched(items, (b, i) => b.set(doc(this.col('library'), i.key), i));
