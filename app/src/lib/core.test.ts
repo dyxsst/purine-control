@@ -155,8 +155,8 @@ describe('stats', () => {
   it('top purine sources by total mg', () => {
     const d = day(today, [meal([ing('camaron', 180, N(195.3)), ing('arroz', 158, N(9.2))]), meal([ing('arroz', 158, N(9.2))])]);
     const top = topPurineSources([d]);
-    expect(top[0]).toEqual({ name: 'camaron', mg: 352 });
-    expect(top[1]).toEqual({ name: 'arroz', mg: 30 });
+    expect(top[0]).toMatchObject({ name: 'camaron', mg: 352 });
+    expect(top[1]).toMatchObject({ name: 'arroz', mg: 30 });
   });
 });
 

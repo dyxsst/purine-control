@@ -6,7 +6,8 @@ import { scheduleBadgeCheck } from '../../data/actions';
 import { ensureRange } from '../../data/session';
 import { getRepo, toast, useApp } from '../../data/store';
 import { writeWeeklyReport } from '../../ai/report';
-import { shortDate } from '../../lib/dates';
+import { eachDay, shortDate } from '../../lib/dates';
+import { fmtCount, weekImpact } from '../../data/impact';
 import { fmt, fmtMl } from '../../lib/nutrients';
 import { lastFullWeek, weeklyStats } from '../../lib/stats';
 import type { WeeklyReport, WeeklyStats } from '../../lib/types';
@@ -35,6 +36,20 @@ function StatsGrid({ s, max }: { s: WeeklyStats; max: number }) {
         <dt>Agua al día</dt>
         <dd className="num">{fmtMl(s.avgWater)}</dd>
       </div>
+      {s.impact && (
+        <>
+          <div>
+            <dt>Alto impacto al día</dt>
+            <dd className="num">{fmt(s.impact.high)} mg</dd>
+          </div>
+          <div>
+            <dt>Alcohol en la semana</dt>
+            <dd className="num">
+              {fmtCount(s.impact.drinks)} {s.impact.drinks === 1 ? 'bebida' : 'bebidas'}
+            </dd>
+          </div>
+        </>
+      )}
     </dl>
   );
 }
@@ -92,7 +107,11 @@ export default function ReportsPage() {
   const week = lastFullWeek();
   const existing = reports.find((r) => r.id === week.id);
   const sorted = useMemo(() => [...reports].sort((a, b) => b.start.localeCompare(a.start)), [reports]);
-  const stats = useMemo(() => weeklyStats(days, week.start, user.limits, health), [days, week.start, user.limits, health]);
+  const library = useApp((s) => s.library);
+  const stats = useMemo<WeeklyStats>(
+    () => ({ ...weeklyStats(days, week.start, user.limits, health), impact: weekImpact(eachDay(week.start, week.end).map((k) => days.get(k)), library) }),
+    [days, week.start, week.end, user.limits, health, library],
+  );
 
   useEffect(() => {
     ensureRange(week.start, week.end).catch(() => undefined);

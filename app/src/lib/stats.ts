@@ -1,4 +1,4 @@
-import { NUTRIENT_KEYS, type Day, type HealthEntry, type Limits, type Meal, type Nutrients, type WeeklyStats } from './types';
+import { NUTRIENT_KEYS, type Day, type HealthEntry, type ImpactGroup, type Limits, type Meal, type Nutrients, type WeeklyStats } from './types';
 import { zeroNutrients } from './nutrients';
 import { addDays, daysBetween, eachDay, isoWeekId, startOfMonth, startOfWeek, todayKey } from './dates';
 import { mealTotals, sumNutrients } from './recalc';
@@ -61,6 +61,8 @@ export interface SeriesPoint {
   to: string;
   /** Average per logged day in the bucket; null when nothing was logged. */
   values: (Nutrients & { water: number }) | null;
+  /** Same average for purines by impact level and the drink counters, when asked for. */
+  impact?: ImpactValues | null;
   daysLogged: number;
   daysInBucket: number;
 }
@@ -70,12 +72,24 @@ export interface SeriesPoint {
  * could span a month. Here a week is Monday–Sunday and a month is the calendar month,
  * averaged over the days that were actually logged.
  */
+/** Purines (mg) by impact level, standard drinks and sugary-drink cans for one day. */
+export interface ImpactValues {
+  high: number;
+  medium: number;
+  low: number;
+  drinks: number;
+  sugary: number;
+}
+
+const IMPACT_KEYS = ['high', 'medium', 'low', 'drinks', 'sugary'] as const;
+
 export function buildSeries(
   days: Map<string, Day>,
   from: string,
   to: string,
   grouping: Grouping,
   labelFor: (key: string, g: Grouping) => string,
+  impactOf?: (day: Day | undefined) => ImpactValues,
 ): SeriesPoint[] {
   const buckets = new Map<string, string[]>();
   for (const d of eachDay(from, to)) {
@@ -98,17 +112,31 @@ export function buildSeries(
       sum.water = sum.water / logged.length;
       values = sum;
     }
-    out.push({ key: k, label: labelFor(k, grouping), from: list[0], to: list[list.length - 1], values, daysLogged: logged.length, daysInBucket: list.length });
+    let impact: ImpactValues | null | undefined;
+    if (impactOf) {
+      impact = null;
+      if (logged.length) {
+        const acc: ImpactValues = { high: 0, medium: 0, low: 0, drinks: 0, sugary: 0 };
+        for (const d of logged) {
+          const v = impactOf(days.get(d));
+          for (const n of IMPACT_KEYS) acc[n] += v[n];
+        }
+        for (const n of IMPACT_KEYS) acc[n] = acc[n] / logged.length;
+        impact = acc;
+      }
+    }
+    out.push({ key: k, label: labelFor(k, grouping), from: list[0], to: list[list.length - 1], values, impact, daysLogged: logged.length, daysInBucket: list.length });
   }
   return out;
 }
 
-export function topPurineSources(days: Day[], n = 5): { name: string; mg: number }[] {
-  const acc = new Map<string, { name: string; mg: number }>();
+export function topPurineSources(days: Day[], n = 5): { key: string; name: string; mg: number; group?: ImpactGroup }[] {
+  const acc = new Map<string, { key: string; name: string; mg: number; group?: ImpactGroup }>();
   for (const day of days) {
     for (const meal of dayMeals(day)) {
       for (const ing of meal.ingredients) {
-        const cur = acc.get(ing.key) ?? { name: ing.name, mg: 0 };
+        const cur = acc.get(ing.key) ?? { key: ing.key, name: ing.name, mg: 0, group: ing.group };
+        cur.group ??= ing.group;
         cur.mg += ing.nutrients.purines || 0;
         acc.set(ing.key, cur);
       }
@@ -118,7 +146,7 @@ export function topPurineSources(days: Day[], n = 5): { name: string; mg: number
     .filter((x) => x.mg > 0)
     .sort((a, b) => b.mg - a.mg)
     .slice(0, n)
-    .map((x) => ({ name: x.name, mg: Math.round(x.mg) }));
+    .map((x) => ({ ...x, mg: Math.round(x.mg) }));
 }
 
 export function weeklyStats(days: Map<string, Day>, start: string, limits: Limits, health: HealthEntry[]): WeeklyStats {

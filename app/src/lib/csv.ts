@@ -1,4 +1,4 @@
-import type { Day } from './types';
+import type { Day, Ingredient } from './types';
 import { dayMeals } from './stats';
 import { MEAL_LABELS } from './nutrients';
 
@@ -24,15 +24,51 @@ export function download(filename: string, content: string, type = 'text/csv;cha
 }
 
 /** One row per ingredient: the raw diary, ready for a spreadsheet or the doctor. */
-export function mealsCsv(days: Day[]): string {
+export function mealsCsv(days: Day[], groupLabel?: (i: Ingredient) => string): string {
   const rows: (string | number)[][] = [
-    ['fecha', 'comida', 'tipo', 'ingrediente', 'cantidad', 'unidad', 'gramos', 'purinas_mg', 'calorias_kcal', 'proteina_g', 'carbohidratos_g', 'grasa_g', 'fibra_g', 'sodio_mg', 'azucar_g', 'agua_del_dia_ml'],
+    [
+      'fecha',
+      'comida',
+      'tipo',
+      'ingrediente',
+      'cantidad',
+      'unidad',
+      'gramos',
+      'purinas_mg',
+      'calorias_kcal',
+      'proteina_g',
+      'carbohidratos_g',
+      'grasa_g',
+      'fibra_g',
+      'sodio_mg',
+      'azucar_g',
+      'agua_del_dia_ml',
+      ...(groupLabel ? ['grupo_impacto'] : []),
+    ],
   ];
   for (const d of [...days].sort((a, b) => a.date.localeCompare(b.date))) {
     for (const m of dayMeals(d).sort((a, b) => a.createdAt - b.createdAt)) {
       for (const i of m.ingredients) {
         const n = i.nutrients;
-        rows.push([d.date, m.name, MEAL_LABELS[m.type].label, i.name, i.quantity, i.unit, i.grams, n.purines, n.calories, n.protein, n.carbs, n.fat, n.fiber, n.sodium, n.sugar, d.waterMl]);
+        rows.push([
+          d.date,
+          m.name,
+          MEAL_LABELS[m.type].label,
+          i.name,
+          i.quantity,
+          i.unit,
+          i.grams,
+          n.purines,
+          n.calories,
+          n.protein,
+          n.carbs,
+          n.fat,
+          n.fiber,
+          n.sodium,
+          n.sugar,
+          d.waterMl,
+          ...(groupLabel ? [groupLabel(i)] : []),
+        ]);
       }
     }
   }

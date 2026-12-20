@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useApp } from '../../data/store';
 import { aiStatus } from '../../ai/provider';
+import { mealsImpact } from '../../data/impact';
 import { dayMeals, dayTotals } from '../../lib/stats';
 import type { Day, HoardBottle, HoardMeal } from '../../lib/types';
 
@@ -11,6 +12,13 @@ export function useDay(date: string): Day | undefined {
 export function useDaySummary(date: string) {
   const day = useDay(date);
   return useMemo(() => ({ day, meals: dayMeals(day), totals: dayTotals(day), water: day?.waterMl ?? 0 }), [day]);
+}
+
+/** Purines by impact level plus alcohol and sugary-drink counts for one day. */
+export function useDayImpact(date: string) {
+  const day = useDay(date);
+  const library = useApp((s) => s.library);
+  return useMemo(() => mealsImpact(dayMeals(day), library), [day, library]);
 }
 
 export function useAI() {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BookmarkPlus, Camera, CalendarArrowUp, ChevronDown, Clock, Copy, Mic, Pencil, ScanBarcode, Sparkles, Trash2 } from 'lucide-react';
+import { Beer, BookmarkPlus, Camera, CalendarArrowUp, ChevronDown, Clock, Copy, CupSoda, Mic, Pencil, ScanBarcode, Sparkles, Trash2 } from 'lucide-react';
 import { ask } from '../../components/ui';
 import { deleteMeal, hoardFromMeal } from '../../data/actions';
 import { analyzePending } from '../../data/pending';
@@ -9,7 +9,9 @@ import { sumNutrients } from '../../lib/recalc';
 import type { Ingredient, Meal, MealType } from '../../lib/types';
 import { MEAL_TYPES } from '../../lib/types';
 import { REFERENCE_CITATION } from '../../data/purineReference';
+import { ingredientGroup, mealHas } from '../../data/impact';
 import { useAI } from '../shared/hooks';
+import { ImpactTag } from '../shared/Impact';
 import MealEditor from './MealEditor';
 import CopySheet, { type CopyMode } from './CopySheet';
 
@@ -37,6 +39,7 @@ function MealCard({ date, meal }: { date: string; meal: Meal }) {
   const [analyzing, setAnalyzing] = useState(false);
   const ai = useAI();
   const max = useApp((s) => s.user.limits.purines.max);
+  const library = useApp((s) => s.library);
   // Share of the daily purine budget this meal used.
   const share = max > 0 ? meal.totals.purines / max : 0;
   const level = share >= 0.45 ? 'alto' : share >= 0.25 ? 'moderado' : 'bajo';
@@ -61,6 +64,8 @@ function MealCard({ date, meal }: { date: string; meal: Meal }) {
           <span className="meal__name">
             {meal.name}
             <span className="meal__icon">{methodIcon(meal)}</span>
+            {!pending && mealHas(meal, 'alcohol', library) && <Beer className="meal__flag" aria-label="con alcohol" />}
+            {!pending && mealHas(meal, 'sugary', library) && <CupSoda className="meal__flag" aria-label="con bebida azucarada" />}
           </span>
           <span className="meal__sub">
             {pending
@@ -119,7 +124,10 @@ function MealCard({ date, meal }: { date: string; meal: Meal }) {
                   {meal.ingredients.map((i) => (
                     <tr key={i.id}>
                       <td>
-                        <span className="ing-table__name">{i.name}</span>
+                        <span className="ing-table__name">
+                          {i.name}
+                          <ImpactTag group={ingredientGroup(i, library)} />
+                        </span>
                         <span className="ing-table__amt num">
                           {i.unit === 'g' ? `${fmt(i.grams)} g` : `${fmt(i.quantity, 1)} ${i.unit} (${fmt(i.grams)} g)`}
                         </span>

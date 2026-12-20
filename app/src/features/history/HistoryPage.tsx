@@ -9,15 +9,24 @@ import { evaluate, ruleFor } from '../../lib/limits';
 import { fmt, fmtMl, NUTRIENT_ORDER, NUTRIENTS } from '../../lib/nutrients';
 import { buildSeries, dayTotals, isLogged, topPurineSources, type Grouping, type SeriesPoint } from '../../lib/stats';
 import { download, mealsCsv, toCsv } from '../../lib/csv';
-import type { NutrientKey } from '../../lib/types';
-import { BarChart, LineChart, type Threshold } from './charts';
+import type { Ingredient, NutrientKey } from '../../lib/types';
+import { drinkLimits, fmtCount, groupOf, IMPACT_GROUPS, IMPACT_LEVELS, mealsImpact } from '../../data/impact';
+import { ImpactTag } from '../shared/Impact';
+import { BarChart, LineChart, StackedBarChart, type Threshold } from './charts';
 import './history.css';
 
 type RangeId = 'week' | 'month' | 'custom';
 type Metric = NutrientKey | 'water';
+type ImpactMetric = 'impact' | 'drinks' | 'sugary';
+type AnyMetric = Metric | ImpactMetric;
 
 const METRICS: Metric[] = [...NUTRIENT_ORDER, 'water'];
-const metricLabel = (m: Metric) => (m === 'water' ? 'Agua' : NUTRIENTS[m].label);
+/** Charts and chips in reading order: purines and their impact first. */
+const CHART_ORDER: AnyMetric[] = ['purines', 'impact', 'drinks', 'sugary', ...METRICS.filter((m) => m !== 'purines')];
+const IMPACT_LABELS: Record<ImpactMetric, string> = { impact: 'Impacto', drinks: 'Alcohol', sugary: 'Azucaradas' };
+const metricLabel = (m: AnyMetric) => (m === 'water' ? 'Agua' : m in IMPACT_LABELS ? IMPACT_LABELS[m as ImpactMetric] : NUTRIENTS[m as NutrientKey].label);
+
+const LEVEL_FILL = { high: 'var(--imp-high)', medium: 'var(--imp-medium)', low: 'var(--imp-low)' } as const;
 
 function bucketLabel(key: string, g: Grouping, count: number): string {
   if (g === 'month') return monthLabel(key);
@@ -38,11 +47,13 @@ export default function HistoryPage() {
   const [from, setFrom] = useState(addDays(today, -29));
   const [to, setTo] = useState(today);
   const [grouping, setGrouping] = useState<Grouping>('day');
-  const [shown, setShown] = useState<Set<Metric>>(new Set(['purines', 'calories', 'water']));
+  const [shown, setShown] = useState<Set<AnyMetric>>(new Set(['purines', 'impact', 'calories', 'water']));
   const [table, setTable] = useState(false);
   const days = useApp((s) => s.days);
   const limits = useApp((s) => s.user.limits);
   const health = useApp((s) => s.health);
+  const library = useApp((s) => s.library);
+  const dl = drinkLimits(limits);
 
   const [start, end] = useMemo<[string, string]>(() => {
     if (range === 'week') return [startOfWeek(today), today];
@@ -58,21 +69,24 @@ export default function HistoryPage() {
   const effectiveGrouping: Grouping = grouping === 'month' && nDays < 32 ? 'week' : grouping;
   const series = useMemo(() => {
     const count = effectiveGrouping === 'day' ? nDays : 0;
-    return buildSeries(days, start, end, effectiveGrouping, (k, g) => bucketLabel(k, g, count));
-  }, [days, start, end, effectiveGrouping, nDays]);
+    return buildSeries(days, start, end, effectiveGrouping, (k, g) => bucketLabel(k, g, count), (d) => mealsImpact(d ? Object.values(d.meals) : [], library));
+  }, [days, start, end, effectiveGrouping, nDays, library]);
 
   const summary = useMemo(() => {
     const list = eachDay(start, end).map((k) => days.get(k));
     const logged = list.filter((d) => isLogged(d));
     const pur = logged.map((d) => dayTotals(d).purines);
+    const imp = logged.map((d) => mealsImpact(d ? Object.values(d.meals) : [], library));
     return {
+      alcoholDays: imp.filter((t) => Math.round(t.drinks * 10) > 0).length,
+      avgHigh: imp.length ? imp.reduce((a, t) => a + t.high, 0) / imp.length : 0,
       logged: logged.length,
       avgPurines: pur.length ? pur.reduce((a, b) => a + b, 0) / pur.length : 0,
       over: pur.filter((p) => p > limits.purines.max).length,
       warn: pur.filter((p) => p > limits.purines.warn && p <= limits.purines.max).length,
       top: topPurineSources(logged.filter((d): d is NonNullable<typeof d> => !!d), 5),
     };
-  }, [days, start, end, limits]);
+  }, [days, start, end, limits, library]);
 
   const uric = useMemo(() => {
     const inRange = health.filter((h) => h.date >= start && h.date <= end);
@@ -102,16 +116,126 @@ export default function HistoryPage() {
   };
 
   const exportSeries = () => {
-    const rows: (string | number)[][] = [['periodo', 'desde', 'hasta', 'dias_con_registro', ...METRICS.map((m) => (m === 'water' ? 'agua_ml' : `${m}_${NUTRIENTS[m].unit}`))]];
-    for (const p of series) rows.push([p.label, p.from, p.to, p.daysLogged, ...METRICS.map((m) => (p.values ? Math.round(p.values[m] * 10) / 10 : ''))]);
+    const impactCols = ['purinas_alto_mg', 'purinas_medio_mg', 'purinas_bajo_mg', 'bebidas_alcohol', 'latas_azucaradas'];
+    const rows: (string | number)[][] = [['periodo', 'desde', 'hasta', 'dias_con_registro', ...METRICS.map((m) => (m === 'water' ? 'agua_ml' : `${m}_${NUTRIENTS[m].unit}`)), ...impactCols]];
+    const r1 = (v: number) => Math.round(v * 10) / 10;
+    for (const p of series)
+      rows.push([
+        p.label,
+        p.from,
+        p.to,
+        p.daysLogged,
+        ...METRICS.map((m) => (p.values ? r1(p.values[m]) : '')),
+        ...(p.impact ? [r1(p.impact.high), r1(p.impact.medium), r1(p.impact.low), r1(p.impact.drinks), r1(p.impact.sugary)] : impactCols.map(() => '')),
+      ]);
     download(`purine-control-${start}-a-${end}.csv`, toCsv(rows));
   };
 
-  const toggle = (m: Metric) => {
+  const impactCols = [
+    ...(shown.has('impact')
+      ? (['high', 'medium', 'low'] as const).map((key) => ({ key, label: `Purinas ${IMPACT_LEVELS[key].short.toLowerCase()} (mg)`, format: (v: number) => fmt(v) }))
+      : []),
+    ...(shown.has('drinks') ? [{ key: 'drinks' as const, label: 'Alcohol (bebidas)', format: fmtCount }] : []),
+    ...(shown.has('sugary') ? [{ key: 'sugary' as const, label: 'Azucaradas (latas)', format: fmtCount }] : []),
+  ];
+
+  const exportMeals = () => {
+    const list = eachDay(start, end)
+      .map((k) => days.get(k))
+      .filter((d): d is NonNullable<typeof d> => !!d);
+    const label = (i: Ingredient) => IMPACT_GROUPS[groupOf({ name: i.name, group: library.get(i.key)?.group ?? i.group })].label;
+    download(`purine-control-comidas-${start}-a-${end}.csv`, mealsCsv(list, label));
+  };
+
+  const toggle = (m: AnyMetric) => {
     const next = new Set(shown);
     if (next.has(m)) next.delete(m);
     else next.add(m);
     setShown(next);
+  };
+
+  const renderMetric = (m: Metric) => {
+    const rule = ruleFor(m, limits);
+    const unit = m === 'water' ? '' : NUTRIENTS[m].unit;
+    return (
+      <section key={m} className="chart-card panel">
+        <div className="spread">
+          <h2 className="section-title">{metricLabel(m)}</h2>
+          <span className="muted" style={{ fontSize: 'var(--t-xs)' }}>
+            {effectiveGrouping === 'day' ? 'por día' : 'promedio diario'}
+          </span>
+        </div>
+        <BarChart
+          title={`${metricLabel(m)} ${effectiveGrouping === 'day' ? 'por día' : 'promedio diario'}`}
+          points={series}
+          value={(p) => (p.values ? p.values[m] : null)}
+          format={(v) => (m === 'water' ? fmtMl(v) : `${fmt(v)}${unit === 'g' ? ' g' : ''}`)}
+          thresholds={thresholdsFor(m)}
+          overAt={rule.kind === 'limit' || rule.kind === 'ceiling' ? rule.max : undefined}
+          tooltipTitle={(p) => bucketTitle(p, effectiveGrouping)}
+          tooltipExtra={(p) => {
+            if (!p.values) return null;
+            const ev = evaluate(rule, p.values[m]);
+            const avg = effectiveGrouping === 'day' ? '' : `Promedio de ${p.daysLogged} ${p.daysLogged === 1 ? 'día' : 'días'} con registro. `;
+            const state = ev.status === 'warn' ? 'En zona de aviso.' : ev.status === 'met' ? 'Meta cumplida.' : '';
+            return `${avg}${state}`.trim() || null;
+          }}
+        />
+      </section>
+    );
+  };
+
+  const renderImpact = () => (
+    <section key="impact" className="chart-card panel">
+      <div className="spread">
+        <h2 className="section-title">Purinas por impacto</h2>
+        <span className="muted" style={{ fontSize: 'var(--t-xs)' }}>
+          {effectiveGrouping === 'day' ? 'por día' : 'promedio diario'}
+        </span>
+      </div>
+      <StackedBarChart
+        title={`Purinas por nivel de impacto ${effectiveGrouping === 'day' ? 'por día' : 'promedio diario'}`}
+        points={series}
+        series={(['high', 'medium', 'low'] as const).map((lv) => ({ key: lv, label: IMPACT_LEVELS[lv].short, fill: LEVEL_FILL[lv], value: (p) => (p.impact ? p.impact[lv] : null) }))}
+        format={(v) => fmt(v)}
+        thresholds={[{ kind: 'max', value: limits.purines.max, label: `máx. ${fmt(limits.purines.max)}` }]}
+        overAt={limits.purines.max}
+        tooltipTitle={(p) => bucketTitle(p, effectiveGrouping)}
+        tooltipExtra={(p) => (effectiveGrouping === 'day' || !p.values ? null : `Promedio de ${p.daysLogged} ${p.daysLogged === 1 ? 'día' : 'días'} con registro.`)}
+      />
+      <p className="muted" style={{ fontSize: 'var(--t-xs)' }}>
+        Alto: carnes rojas, embutidos, mariscos, vísceras, alcohol y azucaradas. Medio: aves. Bajo: vegetales, cereales, huevos y lácteos. En el periodo, {fmt(summary.avgHigh)} mg al día
+        fueron de alto impacto.
+      </p>
+    </section>
+  );
+
+  const renderDrinks = (m: 'drinks' | 'sugary') => {
+    const lim = m === 'drinks' ? dl.drinks : dl.sugaryDrinks;
+    const unit = m === 'drinks' ? ['bebida', 'bebidas'] : ['lata', 'latas'];
+    return (
+      <section key={m} className="chart-card panel">
+        <div className="spread">
+          <h2 className="section-title">{m === 'drinks' ? 'Alcohol' : 'Bebidas azucaradas'}</h2>
+          <span className="muted" style={{ fontSize: 'var(--t-xs)' }}>
+            {m === 'drinks' ? 'bebidas estándar' : 'latas de 355 ml'}, {effectiveGrouping === 'day' ? 'por día' : 'promedio diario'}
+          </span>
+        </div>
+        <BarChart
+          title={`${m === 'drinks' ? 'Bebidas de alcohol' : 'Latas de bebidas azucaradas'} ${effectiveGrouping === 'day' ? 'por día' : 'promedio diario'}`}
+          points={series}
+          value={(p) => (p.impact ? p.impact[m] : null)}
+          format={(v) => fmtCount(v)}
+          thresholds={[
+            ...(lim.warn > 0 ? [{ kind: 'warn' as const, value: lim.warn, label: `aviso ${fmtCount(lim.warn)}` }] : []),
+            { kind: 'max' as const, value: lim.max, label: `máx. ${fmtCount(lim.max)}` },
+          ]}
+          overAt={lim.max}
+          tooltipTitle={(p) => bucketTitle(p, effectiveGrouping)}
+          tooltipExtra={(p) => (p.impact ? `${fmtCount(p.impact[m])} ${Math.round(p.impact[m] * 10) === 10 ? unit[0] : unit[1]}${effectiveGrouping === 'day' ? '' : ' al día en promedio'}.` : null)}
+        />
+      </section>
+    );
   };
 
   return (
@@ -166,7 +290,7 @@ export default function HistoryPage() {
           ]}
         />
         <div className="toggles" role="group" aria-label="Qué mostrar">
-          {METRICS.map((m) => (
+          {CHART_ORDER.map((m) => (
             <button key={m} className="chip" aria-pressed={shown.has(m)} onClick={() => toggle(m)}>
               {metricLabel(m)}
             </button>
@@ -186,6 +310,10 @@ export default function HistoryPage() {
           <p className="summary__label">{summary.over === 1 ? 'día sobre el máximo' : 'días sobre el máximo'}</p>
         </div>
         <div>
+          <p className="summary__big display num">{summary.alcoholDays}</p>
+          <p className="summary__label">{summary.alcoholDays === 1 ? 'día con alcohol' : 'días con alcohol'}</p>
+        </div>
+        <div>
           <p className="summary__big display num">
             {summary.logged}
             <span className="summary__of">/{nDays}</span>
@@ -195,35 +323,10 @@ export default function HistoryPage() {
       </section>
       {effectiveGrouping !== grouping && <p className="muted" style={{ fontSize: 'var(--t-xs)' }}>Con menos de un mes de datos, agrupo por semana.</p>}
 
-      {METRICS.filter((m) => shown.has(m)).map((m) => {
-        const rule = ruleFor(m, limits);
-        const unit = m === 'water' ? '' : NUTRIENTS[m].unit;
-        return (
-          <section key={m} className="chart-card panel">
-            <div className="spread">
-              <h2 className="section-title">{metricLabel(m)}</h2>
-              <span className="muted" style={{ fontSize: 'var(--t-xs)' }}>
-                {effectiveGrouping === 'day' ? 'por día' : 'promedio diario'}
-              </span>
-            </div>
-            <BarChart
-              title={`${metricLabel(m)} ${effectiveGrouping === 'day' ? 'por día' : 'promedio diario'}`}
-              points={series}
-              value={(p) => (p.values ? p.values[m] : null)}
-              format={(v) => (m === 'water' ? fmtMl(v) : `${fmt(v)}${unit === 'g' ? ' g' : ''}`)}
-              thresholds={thresholdsFor(m)}
-              overAt={rule.kind === 'limit' || rule.kind === 'ceiling' ? rule.max : undefined}
-              tooltipTitle={(p) => bucketTitle(p, effectiveGrouping)}
-              tooltipExtra={(p) => {
-                if (!p.values) return null;
-                const ev = evaluate(rule, p.values[m]);
-                const avg = effectiveGrouping === 'day' ? '' : `Promedio de ${p.daysLogged} ${p.daysLogged === 1 ? 'día' : 'días'} con registro. `;
-                const state = ev.status === 'warn' ? 'En zona de aviso.' : ev.status === 'met' ? 'Meta cumplida.' : '';
-                return `${avg}${state}`.trim() || null;
-              }}
-            />
-          </section>
-        );
+      {CHART_ORDER.filter((m) => shown.has(m)).map((m) => {
+        if (m === 'impact') return renderImpact();
+        if (m === 'drinks' || m === 'sugary') return renderDrinks(m);
+        return renderMetric(m);
       })}
 
       <section className="chart-card panel">
@@ -250,8 +353,10 @@ export default function HistoryPage() {
           </h2>
           <ol className="top-sources">
             {summary.top.map((s) => (
-              <li key={s.name}>
-                <span className="grow">{s.name}</span>
+              <li key={s.key}>
+                <span className="grow">
+                  {s.name} <ImpactTag group={groupOf({ name: s.name, group: library.get(s.key)?.group ?? s.group })} />
+                </span>
                 <span className="top-sources__bar" style={{ width: `${(s.mg / summary.top[0].mg) * 38}%` }} aria-hidden="true" />
                 <span className="num top-sources__mg">{fmt(s.mg)} mg</span>
               </li>
@@ -270,7 +375,7 @@ export default function HistoryPage() {
         <button className="btn" onClick={exportSeries}>
           <Download /> Resumen CSV
         </button>
-        <button className="btn" onClick={() => download(`purine-control-comidas-${start}-a-${end}.csv`, mealsCsv(eachDay(start, end).map((k) => days.get(k)).filter((d): d is NonNullable<typeof d> => !!d)))}>
+        <button className="btn" onClick={exportMeals}>
           <Download /> Comidas CSV
         </button>
       </div>
@@ -286,6 +391,11 @@ export default function HistoryPage() {
                     {metricLabel(m)}
                   </th>
                 ))}
+                {impactCols.map((c) => (
+                  <th scope="col" key={c.key} className="num">
+                    {c.label}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -295,6 +405,11 @@ export default function HistoryPage() {
                   {METRICS.filter((m) => shown.has(m)).map((m) => (
                     <td key={m} className="num">
                       {p.values ? (m === 'water' ? fmtMl(p.values.water) : fmt(p.values[m], NUTRIENTS[m].digits)) : '–'}
+                    </td>
+                  ))}
+                  {impactCols.map((c) => (
+                    <td key={c.key} className="num">
+                      {p.impact ? c.format(p.impact[c.key]) : '–'}
                     </td>
                   ))}
                 </tr>

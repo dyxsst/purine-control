@@ -1,11 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Flame, FlaskConical, Pencil, ScrollText, Trash2 } from 'lucide-react';
+import { ArrowLeft, Camera, Flame, FlaskConical, Pencil, ScrollText, Trash2 } from 'lucide-react';
 import Ember from '../../components/Ember';
 import { Sheet, ask } from '../../components/ui';
 import { deleteHealthEntry, putHealthEntry } from '../../data/actions';
 import { useApp } from '../../data/store';
-import { longDate, todayKey } from '../../lib/dates';
+import { readUricFromPhoto } from '../../ai/lab';
+import type { AIError } from '../../ai/provider';
+import { fmtCount, windowImpact } from '../../data/impact';
+import { ensureRange } from '../../data/session';
+import { addDays, longDate, todayKey } from '../../lib/dates';
+import { encodeImage } from '../../lib/media';
+import { useAI } from '../shared/hooks';
 import { fmt } from '../../lib/nutrients';
 import type { HealthEntry } from '../../lib/types';
 import '../lair/lair.css';
@@ -18,6 +24,36 @@ type Draft = Omit<HealthEntry, 'id' | 'createdAt' | 'updatedAt'> & { id?: string
 function EntrySheet({ draft, onClose }: { draft: Draft; onClose: () => void }) {
   const [d, setD] = useState<Draft>(draft);
   const uric = d.kind === 'uric';
+  const ai = useAI();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [reading, setReading] = useState(false);
+  const [readNote, setReadNote] = useState<{ tone: 'info' | 'warn'; text: string } | null>(null);
+
+  const readPhoto = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setReading(true);
+    setReadNote(null);
+    try {
+      // Lab reports are small print: keep more pixels than a food photo.
+      const r = await readUricFromPhoto(await encodeImage(file, 1800, 0.86), todayKey());
+      if (!r) {
+        setReadNote({ tone: 'warn', text: 'No encontré un resultado de ácido úrico en sangre en la foto. Escríbelo a mano.' });
+        return;
+      }
+      setD((cur) => ({ ...cur, value: r.value, date: r.date ?? cur.date, notes: cur.notes || r.note || undefined }));
+      const parts = [`Leí ${fmt(r.value, 1)} mg/dL`];
+      if (r.converted) parts.push(`(convertido de ${fmt(r.converted.value, 0)} µmol/L)`);
+      const when = r.date ? longDate(r.date) : '';
+      parts.push(r.date ? `del ${when.charAt(0).toLowerCase()}${when.slice(1)}.` : 'sin fecha: revisa la fecha.');
+      setReadNote({ tone: 'info', text: `${parts.join(' ')} Revisa antes de guardar.` });
+    } catch (err) {
+      setReadNote({ tone: 'warn', text: (err as AIError).message || 'No pude leer la foto.' });
+    } finally {
+      setReading(false);
+    }
+  };
   const valid = uric ? Number(d.value) > 0 && Number(d.value) < 30 : (d.severity ?? 0) >= 1;
   return (
     <Sheet
@@ -42,6 +78,20 @@ function EntrySheet({ draft, onClose }: { draft: Draft; onClose: () => void }) {
       }
     >
       <div className="stack">
+        {uric && (
+          <div className="stack-sm">
+            <button type="button" className="btn btn--soft" style={{ justifySelf: 'start' }} disabled={!ai.available || reading} onClick={() => fileRef.current?.click()}>
+              {reading ? <span className="spinner" /> : <Camera />} {reading ? 'Leyendo el resultado…' : 'Leer foto del resultado'}
+            </button>
+            <input ref={fileRef} type="file" accept="image/*" hidden onChange={readPhoto} aria-label="Foto del resultado" />
+            {!ai.available && <small className="muted">La lectura de fotos necesita la IA activa (Guarida, IA).</small>}
+            {readNote && (
+              <p className={`callout ${readNote.tone === 'warn' ? 'callout--warn' : ''}`} role="status">
+                {readNote.text}
+              </p>
+            )}
+          </div>
+        )}
         <label className="field">
           <span>Fecha</span>
           <input type="date" value={d.date} max={todayKey()} onChange={(e) => e.target.value && setD({ ...d, date: e.target.value })} />
@@ -50,7 +100,7 @@ function EntrySheet({ draft, onClose }: { draft: Draft; onClose: () => void }) {
           <label className="field">
             <span>Ácido úrico en sangre (mg/dL)</span>
             <input type="number" inputMode="decimal" step="0.1" min={0} value={d.value ?? ''} onChange={(e) => setD({ ...d, value: e.target.value === '' ? undefined : Number(e.target.value) })} placeholder="p. ej. 6.4" />
-            <small>Si tu laboratorio da µmol/L, divide entre 59.5.</small>
+            <small>Si tu laboratorio da µmol/L, divide entre 59,5. La foto lo convierte sola.</small>
           </label>
         ) : (
           <>
@@ -80,15 +130,49 @@ function EntrySheet({ draft, onClose }: { draft: Draft; onClose: () => void }) {
   );
 }
 
+/** What the 4 weeks before a result looked like: high-impact purines and drinks. */
+function BeforeLine({ w }: { w?: ReturnType<typeof windowImpact> }) {
+  if (!w || !w.logged) return null;
+  return (
+    <p className="row__sub before-line">
+      4 semanas antes: {fmt(w.highPerDay)} mg/día de alto impacto, {fmtCount(w.drinksPerWeek)} {Math.round(w.drinksPerWeek * 10) === 10 ? 'bebida' : 'bebidas'} y{' '}
+      {fmtCount(w.sugaryPerWeek)} {Math.round(w.sugaryPerWeek * 10) === 10 ? 'azucarada' : 'azucaradas'} por semana ({w.logged} de {w.days} días anotados).
+    </p>
+  );
+}
+
 export default function HealthPage() {
   const health = useApp((s) => s.health);
   const target = useApp((s) => s.user.limits.uricTarget);
   const [draft, setDraft] = useState<Draft | null>(null);
   const sorted = useMemo(() => [...health].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt), [health]);
-  const uric = sorted.filter((h) => h.kind === 'uric' && typeof h.value === 'number');
+  const uric = useMemo(() => sorted.filter((h) => h.kind === 'uric' && typeof h.value === 'number'), [sorted]);
   const last = uric[0];
   const prev = uric[1];
   const flares = sorted.filter((h) => h.kind === 'flare');
+  const days = useApp((s) => s.days);
+  const library = useApp((s) => s.library);
+  const uricDates = uric.map((h) => h.date).join(',');
+
+  // Load the 4 weeks before each result, for the "before this result" line.
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      for (const date of new Set(uricDates.split(',').filter(Boolean))) {
+        if (!alive) return;
+        await ensureRange(addDays(date, -28), addDays(date, -1)).catch(() => undefined);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [uricDates]);
+
+  const before = useMemo(() => {
+    const out = new Map<string, ReturnType<typeof windowImpact>>();
+    for (const h of uric) if (!out.has(h.date)) out.set(h.date, windowImpact(days, addDays(h.date, -28), addDays(h.date, -1), library));
+    return out;
+  }, [uric, days, library]);
 
   return (
     <div className="page health">
@@ -152,6 +236,7 @@ export default function HealthPage() {
                   {longDate(h.date)}
                   {h.notes ? `. ${h.notes}` : ''}
                 </p>
+                {h.kind === 'uric' && <BeforeLine w={before.get(h.date)} />}
               </div>
               <div className="row__end">
                 <button className="icon-btn icon-btn--quiet" onClick={() => setDraft(h)} aria-label="Editar">

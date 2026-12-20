@@ -1,11 +1,14 @@
-import { Droplets, Flame, Minus } from 'lucide-react';
-import Ember, { EMBER_LINES, moodFor } from '../../components/Ember';
+import { Droplets, Flame, Info, Minus } from 'lucide-react';
+import { useState } from 'react';
+import Ember, { emberLine, moodFor } from '../../components/Ember';
 import { Meter } from '../../components/ui';
 import { addWater, drinkFrom } from '../../data/actions';
 import { useApp } from '../../data/store';
 import { evaluate, ruleFor } from '../../lib/limits';
 import { fmt, fmtMl } from '../../lib/nutrients';
-import { useDaySummary, useHoard } from '../shared/hooks';
+import { drinkLimits } from '../../data/impact';
+import { useDayImpact, useDaySummary, useHoard } from '../shared/hooks';
+import { DrinkTag, ImpactBar, ImpactInfoSheet, ImpactLegend, roundCount } from '../shared/Impact';
 
 function purineLine(value: number, warn: number, max: number): string {
   if (value > max) return `Te pasaste por ${fmt(value - max)} mg`;
@@ -17,7 +20,12 @@ export default function LairHero({ date }: { date: string }) {
   const { meals, totals, water } = useDaySummary(date);
   const limits = useApp((s) => s.user.limits);
   const { bottles } = useHoard();
-  const mood = moodFor(totals, limits, meals.length > 0);
+  const impact = useDayImpact(date);
+  const [info, setInfo] = useState(false);
+  const dl = drinkLimits(limits);
+  const counts = { drinks: roundCount(impact.drinks), sugary: roundCount(impact.sugary) };
+  const hasMeals = meals.length > 0;
+  const mood = moodFor(totals, limits, hasMeals, counts);
   const pur = evaluate(ruleFor('purines', limits), totals.purines);
   const cal = evaluate(ruleFor('calories', limits), totals.calories);
   const wat = evaluate(ruleFor('water', limits), water);
@@ -39,10 +47,24 @@ export default function LairHero({ date }: { date: string }) {
             {pur.status === 'danger' && <Flame aria-hidden="true" />}
             {purineLine(totals.purines, limits.purines.warn, limits.purines.max)}
           </p>
-          <p className="lair__bubble">{EMBER_LINES[mood]}</p>
+          <p className="lair__bubble">{emberLine(totals, limits, hasMeals, counts)}</p>
         </div>
       </div>
       <div className="lair__panel">
+        <div className="lair__mini">
+          <div className="spread">
+            <span>Impacto en la gota</span>
+            <button className="impact-info-btn" type="button" onClick={() => setInfo(true)} aria-label="Qué significa el impacto en la gota">
+              <Info aria-hidden="true" />
+            </button>
+          </div>
+          <ImpactBar totals={impact} max={limits.purines.max} />
+          <ImpactLegend totals={impact} />
+          <div className="drink-tags">
+            <DrinkTag kind="drinks" value={impact.drinks} limit={dl.drinks} />
+            <DrinkTag kind="sugary" value={impact.sugary} limit={dl.sugaryDrinks} />
+          </div>
+        </div>
         <div className="lair__mini">
           <div className="spread">
             <span>Calorías</span>
@@ -80,6 +102,7 @@ export default function LairHero({ date }: { date: string }) {
           ))}
         </div>
       </div>
+      {info && <ImpactInfoSheet onClose={() => setInfo(false)} />}
     </section>
   );
 }

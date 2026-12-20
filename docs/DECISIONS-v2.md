@@ -193,3 +193,31 @@ This log continues [`v1/DEVIATIONS.md`](v1/DEVIATIONS.md), which ends at DEV-020
 | **v2** | An entry named exactly like a reference food (or one of its aliases) takes the measured purines unless the keeper verified it. **Despensa → Revisar** lists those entries and duplicate entries for the same food, then applies both with the keeper's choice of history (all, last 30 days, or none). The day index is written in its own batch write and rebuilt once per device. |
 | **Rationale** | Measured values over old estimates, one entry per food, and history that matches the pantry |
 | **Impact** | On the owner's backup: 47 values fixed, 37 groups merged (537 → 490 entries), and logged purines down about 10% across 191 days. Dishes and verified entries are untouched. |
+
+### DEV-040: Impact on gout, not only total purines
+
+| Field | Value |
+|-------|-------|
+| **Date** | December 2026 |
+| **v2 before** | One purine total per day. 100 mg from lentils counted the same as 100 mg from beef, and beer or soft drinks, which raise uric acid with almost no purines, barely showed up. |
+| **v2** | Every ingredient belongs to an impact group: **high** (offal, red meat and cold cuts, fish and seafood, alcohol, sugar-sweetened drinks and juices), **medium** (poultry), **low** (vegetables, fruit, legumes, grains, eggs, other) or **protective** (dairy, coffee and cherries). The AI sets the group and the alcohol content. Otherwise the reference table or the name decides, and the keeper can change it in the pantry. A change there reaches meals already logged. The diary shows purines split by level, with counters for standard drinks (14 g of alcohol) and 355 ml cans of sugary drinks. Each counter has a limit that warns at any amount and is exceeded above one a day. History adds a stacked chart and charts for both counters, and the chronicle and the Oracle take them into account. |
+| **Rationale** | Purines from animal sources raised the risk of attacks more than plant ones (Zhang 2012; Choi 2004). Any alcohol raised it within 24 h (Neogi 2014), and one sugary drink a day was enough (Choi & Curhan 2008). Dairy, coffee and cherries went the other way. No study gives a weight per gram, so the app shows the split and does not invent a score. |
+| **Impact** | The total and its limit stay as they were. Diet drinks count as "other". Raw and cooked meat keep their own values, with no conversion factor: in Kaneko's table cooked lean beef has only about 6% more purines than raw, because purines leach into the juices. |
+
+### DEV-041: Uric acid from a photo of the lab report
+
+| Field | Value |
+|-------|-------|
+| **Date** | December 2026 |
+| **v2** | In the health log, **Leer foto del resultado** reads the blood uric acid value, unit and sample date from a photo. µmol/L is converted (÷ 59.48). The form is filled for the keeper to check before saving, and nothing is saved automatically. Each result shows the four weeks before it: high-impact purines per logged day, plus drinks and sugary drinks per week. |
+| **Rationale** | Tests are infrequent, so typing them is rare but error-prone, and a result is only useful next to what was eaten before it |
+| **Impact** | Uses one main-model request per photo |
+
+### DEV-042: One-tap repeat
+
+| Field | Value |
+|-------|-------|
+| **Date** | December 2026 |
+| **v2** | Above the composer, chips list the meals eaten at least twice in the loaded diary, those of the chosen meal type first. A tap logs the meal again with the same ingredients and no AI, and **Deshacer** removes it. |
+| **Rationale** | Most days repeat breakfasts, coffees and drinks, and the free AI quota is small |
+| **Impact** | Repeats copy the values of the latest version of that meal |
