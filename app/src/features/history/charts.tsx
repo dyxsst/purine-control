@@ -266,3 +266,172 @@ export function LineChart({
     </div>
   );
 }
+
+export interface StackSeries {
+  key: string;
+  label: string;
+  /** CSS color for the fill and the legend key. */
+  fill: string;
+  value: (p: SeriesPoint) => number | null;
+}
+
+/**
+ * Bars split into parts that add up (purines by impact level). The first series sits on the
+ * baseline so it stays comparable across bars; parts are separated by a 2px surface gap and only
+ * the top part gets rounded corners.
+ */
+export function StackedBarChart({
+  title,
+  points,
+  series,
+  format,
+  thresholds,
+  overAt,
+  tooltipTitle,
+  tooltipExtra,
+}: {
+  title: string;
+  points: SeriesPoint[];
+  series: StackSeries[];
+  format: (v: number) => string;
+  thresholds: Threshold[];
+  overAt?: number;
+  tooltipTitle: (p: SeriesPoint) => string;
+  tooltipExtra?: (p: SeriesPoint) => string | null;
+}) {
+  const [wrapRef, width] = useWidth<HTMLDivElement>();
+  const [hover, setHover] = useState<number | null>(null);
+  const height = 172;
+  const innerW = width - PAD.left - PAD.right;
+  const innerH = height - PAD.top - PAD.bottom;
+  const parts = points.map((p) => series.map((s) => s.value(p)));
+  const totals = parts.map((vs) => (vs.every((v) => v === null) ? null : vs.reduce<number>((a, v) => a + (v ?? 0), 0)));
+  const top = niceMax(Math.max(1, ...totals.map((v) => v ?? 0), ...thresholds.map((t) => t.value * 1.08)));
+  const band = innerW / Math.max(1, points.length);
+  const barW = Math.max(3, Math.min(28, band * 0.62));
+  const y = (v: number) => PAD.top + innerH - (v / top) * innerH;
+  const every = labelEvery(points.length, width);
+  const ticks = [0, top / 2, top];
+  const GAP = 2;
+
+  const onMove = (e: RPointerEvent<SVGSVGElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const i = Math.floor((e.clientX - rect.left - PAD.left) / band);
+    setHover(i >= 0 && i < points.length ? i : null);
+  };
+
+  const h = hover !== null ? points[hover] : null;
+  const ht = hover !== null ? totals[hover] : null;
+  const tipLeft = hover !== null ? Math.min(Math.max(PAD.left + band * hover + band / 2, 90), width - 90) : 0;
+
+  return (
+    <div className="chart" ref={wrapRef}>
+      <ul className="chart__legend">
+        {series.map((s) => (
+          <li key={s.key}>
+            <i style={{ background: s.fill }} aria-hidden="true" />
+            {s.label}
+          </li>
+        ))}
+      </ul>
+      <svg
+        width={width}
+        height={height}
+        role="img"
+        aria-label={title}
+        onPointerMove={onMove}
+        onPointerDown={onMove}
+        onPointerLeave={() => setHover(null)}
+        style={{ touchAction: 'pan-y' }}
+      >
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={PAD.left} x2={width - PAD.right} y1={y(t)} y2={y(t)} stroke="var(--line)" strokeWidth={1} />
+            <text x={PAD.left - 6} y={y(t) + 4} textAnchor="end" className="chart__axis">
+              {format(t)}
+            </text>
+          </g>
+        ))}
+        {hover !== null && <rect x={PAD.left + band * hover} y={PAD.top} width={band} height={innerH} fill="var(--surface-3)" opacity={0.7} />}
+        {points.map((p, i) => {
+          const cx = PAD.left + band * i + band / 2;
+          const x0 = cx - barW / 2;
+          if (totals[i] === null) return <rect key={p.key} x={x0} y={y(0) - 3} width={barW} height={3} rx={1.5} fill="var(--line-strong)" opacity={0.5} />;
+          const vs = parts[i].map((v) => v ?? 0);
+          const lastIdx = vs.reduce((last, v, k) => (v > 0 ? k : last), -1);
+          let base = 0;
+          let px = y(0);
+          return (
+            <g key={p.key} opacity={hover === null || hover === i ? 1 : 0.55}>
+              {vs.map((v, k) => {
+                if (v <= 0) return null;
+                base += v;
+                const yTop = y(base);
+                const bottom = px;
+                px = yTop;
+                const segTop = Math.min(bottom - 1, yTop + (k === lastIdx ? 0 : GAP));
+                const hgt = Math.max(1, bottom - segTop);
+                if (k !== lastIdx) return <rect key={series[k].key} x={x0} y={segTop} width={barW} height={hgt} fill={series[k].fill} />;
+                const r = Math.min(4, barW / 2, hgt);
+                const d = `M${x0},${bottom} V${segTop + r} Q${x0},${segTop} ${x0 + r},${segTop} H${x0 + barW - r} Q${x0 + barW},${segTop} ${x0 + barW},${segTop + r} V${bottom} Z`;
+                return <path key={series[k].key} d={d} fill={series[k].fill} />;
+              })}
+            </g>
+          );
+        })}
+        {thresholds.map((t) => (
+          <g key={t.kind}>
+            <line
+              x1={PAD.left}
+              x2={width - PAD.right}
+              y1={y(t.value)}
+              y2={y(t.value)}
+              stroke={t.kind === 'max' ? 'var(--danger)' : t.kind === 'warn' ? 'var(--warn)' : 'var(--ink-3)'}
+              strokeWidth={t.kind === 'max' ? 2 : 1.5}
+              strokeDasharray={t.kind === 'max' ? undefined : '5 4'}
+            />
+            <text
+              x={width - PAD.right - 2}
+              y={thresholds.some((o) => o !== t && o.value > t.value && Math.abs(y(o.value) - y(t.value)) < 15) ? y(t.value) + 13 : y(t.value) - 4}
+              textAnchor="end"
+              className="chart__ref"
+            >
+              {t.label}
+            </text>
+          </g>
+        ))}
+        {points.map((p, i) =>
+          i % every === 0 ? (
+            <text key={p.key} x={PAD.left + band * i + band / 2} y={height - 8} textAnchor="middle" className="chart__axis">
+              {p.label}
+            </text>
+          ) : null,
+        )}
+      </svg>
+      {h && (
+        <div className="chart__tip" style={{ left: tipLeft }} role="status">
+          <p className="chart__tip-title">{tooltipTitle(h)}</p>
+          {ht === null ? (
+            <p className="chart__tip-value">Sin registro</p>
+          ) : (
+            <>
+              <p className="chart__tip-value num">
+                {format(ht)} en total
+                {overAt !== undefined && ht > overAt && <span className="tag tag--danger">Sobre el máximo</span>}
+              </p>
+              <ul className="chart__tip-parts">
+                {series.map((s, k) => (
+                  <li key={s.key}>
+                    <i style={{ background: s.fill }} aria-hidden="true" />
+                    {s.label} <b className="num">{format(parts[hover!][k] ?? 0)}</b>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {tooltipExtra?.(h) && <p className="chart__tip-extra">{tooltipExtra(h)}</p>}
+        </div>
+      )}
+    </div>
+  );
+}

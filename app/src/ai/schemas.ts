@@ -30,6 +30,12 @@ const INGREDIENT_PROPS = {
   fromLabel: { type: 'boolean', description: 'True only if per100g was read from a nutrition label in the images.' },
   confidence: { type: 'string', enum: ['alta', 'media', 'baja'] },
   per100g: PER100_SCHEMA,
+  group: {
+    type: 'string',
+    enum: ['organ', 'red_meat', 'seafood', 'poultry', 'alcohol', 'sugary', 'plants', 'grains', 'eggs', 'dairy', 'protective', 'other'],
+    description: 'Gout impact group of this ingredient; see the rules.',
+  },
+  abv: num('Alcohol by volume in % for alcoholic drinks (beer about 5, wine 12, spirits 40); 0 for everything else.'),
 };
 
 const INGREDIENT_REQUIRED = Object.keys(INGREDIENT_PROPS);
@@ -128,4 +134,17 @@ export const PURINE_ESTIMATE_SCHEMA = {
     note: str('Very short Spanish note on the basis of the estimate.'),
   },
   required: ['purinesPer100g', 'referenceId', 'confidence', 'note'],
+};
+
+/** A uric acid result read from a photo of a lab report. */
+export const LAB_SCHEMA = {
+  type: 'object',
+  properties: {
+    found: { type: 'boolean', description: 'True only if the image shows a blood (serum or plasma) uric acid result.' },
+    value: num('The uric acid result exactly as printed, or 0.'),
+    unit: { type: 'string', enum: ['mg/dL', 'umol/L', 'unknown'] },
+    date: str('Date the sample was taken, or else the report date, as YYYY-MM-DD; "" if none is visible.'),
+    note: str('Very short Spanish note, e.g. the lab name, or "".'),
+  },
+  required: ['found', 'value', 'unit', 'date', 'note'],
 };

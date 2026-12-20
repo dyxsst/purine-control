@@ -11,6 +11,7 @@ import { fmt } from '../../lib/nutrients';
 import type { LibraryItem, MealMethod, MealType } from '../../lib/types';
 import IngredientPicker, { type PickResult } from '../shared/IngredientPicker';
 import MealTypePicker from './MealTypePicker';
+import RepeatChips from './RepeatChips';
 import { useAI, useHoard, useRecentMeals } from '../shared/hooks';
 import { useVoice } from '../shared/useVoice';
 
@@ -195,6 +196,7 @@ export default function Composer({ date }: { date: string }) {
         ¿Qué devoró tu dragón?
       </h2>
       <MealTypePicker value={type} onChange={setType} />
+      {!busy && !text.trim() && !images.length && !audio && <RepeatChips date={date} type={type} />}
       <div className="composer__box">
         <textarea
           className="composer__input"

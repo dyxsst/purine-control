@@ -30,6 +30,7 @@ import { AI_MODELS, isFirebaseConfigured } from '../../data/firebase';
 import { CONDITION_LABELS } from '../../data/defaults';
 import { signInWithGoogle, signOutKeeper } from '../../data/session';
 import { getRepo, toast, useApp } from '../../data/store';
+import { drinkLimits } from '../../data/impact';
 import { REFERENCE_CITATION } from '../../data/purineReference';
 import { aiStatus, getOwnKey, getPreferredVia, readAILog, runAI, setOwnKey, setPreferredVia, type AIErrorKind, type AILogEntry } from '../../ai/provider';
 import { BADGES } from '../../lib/badges';
@@ -155,6 +156,10 @@ const LIMIT_FIELDS: { label: string; unit: string; get: (l: Limits) => number; s
   { label: 'Azúcar: máximo', unit: 'g', get: (l) => l.sugar.max, set: (l, v) => ({ ...l, sugar: { max: v } }) },
   { label: 'Agua: meta', unit: 'ml', get: (l) => l.water.target, set: (l, v) => ({ ...l, water: { target: v } }) },
   { label: 'Ácido úrico: meta', unit: 'mg/dL', get: (l) => l.uricTarget, set: (l, v) => ({ ...l, uricTarget: v }) },
+  { label: 'Alcohol: aviso desde', unit: 'bebidas', get: (l) => drinkLimits(l).drinks.warn, set: (l, v) => ({ ...l, drinks: { ...drinkLimits(l).drinks, warn: v } }) },
+  { label: 'Alcohol: máximo', unit: 'bebidas', get: (l) => drinkLimits(l).drinks.max, set: (l, v) => ({ ...l, drinks: { ...drinkLimits(l).drinks, max: v } }) },
+  { label: 'Azucaradas: aviso desde', unit: 'latas', get: (l) => drinkLimits(l).sugaryDrinks.warn, set: (l, v) => ({ ...l, sugaryDrinks: { ...drinkLimits(l).sugaryDrinks, warn: v } }) },
+  { label: 'Azucaradas: máximo', unit: 'latas', get: (l) => drinkLimits(l).sugaryDrinks.max, set: (l, v) => ({ ...l, sugaryDrinks: { ...drinkLimits(l).sugaryDrinks, max: v } }) },
 ];
 
 function LimitsForm() {
@@ -163,7 +168,8 @@ function LimitsForm() {
   const [l, setL] = useState<Limits>(stored);
   const dirty = JSON.stringify(l) !== JSON.stringify(stored);
   const preset = PURINE_PRESETS.find((p) => p.max === l.purines.max && p.warn === l.purines.warn)?.id ?? 'custom';
-  const invalid = l.purines.warn > l.purines.max || l.calories.warn > l.calories.max;
+  const dl = drinkLimits(l);
+  const invalid = l.purines.warn > l.purines.max || l.calories.warn > l.calories.max || dl.drinks.warn > dl.drinks.max || dl.sugaryDrinks.warn > dl.sugaryDrinks.max;
 
   return (
     <div className="stack">
@@ -192,13 +198,17 @@ function LimitsForm() {
           </label>
         ))}
       </div>
+      <p className="muted" style={{ fontSize: 'var(--t-xs)' }}>
+        Una bebida estándar es una cerveza de 355 ml, una copa de vino de 150 ml o un trago de 45 ml. En los estudios, el riesgo de gota subió desde una bebida o una lata de refresco al día; por eso
+        cualquier cantidad avisa y más de una cuenta como pasarse.
+      </p>
       {invalid && <p className="callout callout--warn">El aviso no puede ser mayor que el máximo.</p>}
       <div className="inline">
         <button
           className="btn"
           type="button"
           onClick={() => {
-            setL({ ...computeLimits(profile, l.purines.max), uricTarget: l.uricTarget });
+            setL({ ...computeLimits(profile, l.purines.max), uricTarget: l.uricTarget, ...drinkLimits(l) });
             toast('Calculado con tu perfil (Mifflin-St Jeor). Revisa y guarda.', { tone: 'info' });
           }}
         >

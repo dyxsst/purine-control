@@ -1,0 +1,180 @@
+/* Impact levels share one hue, dark to light: high, medium, low. Protective sits apart in the
+   gold accent. Status colors stay reserved for limits. */
+:root {
+  --imp-high: color-mix(in oklab, var(--primary) 55%, black);
+  --imp-medium: var(--primary);
+  --imp-low: color-mix(in oklab, var(--primary) 40%, var(--surface));
+  --imp-protective: var(--gold);
+}
+/* On dark surfaces the ramp runs the other way: the brightest step is the highest impact. */
+[data-mode='dark'] {
+  --imp-high: color-mix(in oklab, var(--primary) 38%, white);
+  --imp-low: color-mix(in oklab, var(--primary) 45%, var(--surface));
+}
+[data-mode='contrast'] {
+  --imp-high: color-mix(in oklab, var(--primary) 45%, black);
+  --imp-medium: color-mix(in oklab, var(--primary) 72%, white);
+  --imp-low: color-mix(in oklab, var(--primary) 28%, white);
+}
+
+.impact-bar {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.impact-bar__seg {
+  min-width: 3px;
+  height: 100%;
+  transition: width 0.6s var(--ease-out);
+}
+.impact-bar__seg:first-child {
+  border-radius: var(--r-pill) 0 0 var(--r-pill);
+}
+.impact-bar__seg:last-child {
+  border-radius: 0 4px 4px 0;
+}
+.impact-bar__seg:only-child {
+  border-radius: var(--r-pill) 4px 4px var(--r-pill);
+}
+.impact-bar__seg[data-level='high'],
+.impact-key[data-level='high'] {
+  background: var(--imp-high);
+}
+.impact-bar__seg[data-level='medium'],
+.impact-key[data-level='medium'] {
+  background: var(--imp-medium);
+}
+.impact-bar__seg[data-level='low'],
+.impact-key[data-level='low'] {
+  background: var(--imp-low);
+}
+.impact-key[data-level='protective'] {
+  background: var(--imp-protective);
+}
+[data-mode='contrast'] .impact-bar {
+  outline: 1.5px solid var(--ink);
+}
+[data-mode='contrast'] .impact-bar__seg[data-level='medium'] {
+  background-image: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in oklab, var(--surface) 55%, transparent) 4px 6px);
+}
+
+.impact-key {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.impact-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--t-xs);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.impact-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.impact-legend b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.drink-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.drink-tag {
+  padding: 2px 10px;
+  font-size: var(--t-xs);
+}
+.drink-tag svg {
+  width: 14px;
+  height: 14px;
+  color: currentColor;
+}
+.lair__mini .drink-tag svg {
+  color: currentColor;
+}
+
+.impact-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  color: var(--ink-2);
+  font-size: 0.68rem;
+  font-weight: 650;
+  line-height: 1.5;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+.impact-tag svg {
+  width: 11px;
+  height: 11px;
+}
+.impact-tag .impact-key {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.impact-info p {
+  margin: 0;
+}
+.impact-info__level {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--t-md);
+}
+.impact-info__level .impact-key {
+  width: 12px;
+  height: 12px;
+}
+.impact-info__groups,
+.impact-info__sources {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--ink-2);
+}
+.impact-info__sources {
+  font-size: var(--t-xs);
+}
+
+.impact-info-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: -8px -8px -8px 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-2);
+}
+.impact-info-btn:hover {
+  background: var(--surface-2);
+}
+.lair__mini .impact-info-btn svg {
+  width: 18px;
+  height: 18px;
+  color: var(--ink-2);
+}

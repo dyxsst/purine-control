@@ -11,7 +11,9 @@ import { matchesQuery, normalizeKey } from '../../lib/normalize';
 import { fmt, NUTRIENT_ORDER, NUTRIENTS, zeroNutrients } from '../../lib/nutrients';
 import type { LibraryItem, Nutrients } from '../../lib/types';
 import { stamp } from '../../lib/id';
+import { defaultAbv, groupOf, IMPACT_GROUP_KEYS, IMPACT_GROUPS, IMPACT_LEVELS, type ImpactGroup } from '../../data/impact';
 import { useAI } from '../shared/hooks';
+import { ImpactTag } from '../shared/Impact';
 import { duplicateGroups, tableFixes } from '../../data/pantryReview';
 import ReviewSheet from './ReviewSheet';
 import '../lair/lair.css';
@@ -38,6 +40,9 @@ function EditSheet({ item, onClose }: { item: LibraryItem; onClose: () => void }
   const [values, setValues] = useState<Record<string, string>>(Object.fromEntries(NUTRIENT_ORDER.map((k) => [k, String(item.per100[k])])));
   const [portions, setPortions] = useState<[string, string][]>(Object.entries(item.portions ?? {}).map(([u, g]) => [u, String(g)]));
   const [locked, setLocked] = useState(!!item.locked);
+  const inferred = groupOf({ name: item.name });
+  const [group, setGroup] = useState<ImpactGroup>(groupOf(item));
+  const [abv, setAbv] = useState(item.abv !== undefined ? String(item.abv) : '');
   const [scope, setScope] = useState<PropagateScope>('none');
   const [counts, setCounts] = useState<Record<PropagateScope, number> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -68,6 +73,9 @@ function EditSheet({ item, onClose }: { item: LibraryItem; onClose: () => void }
         per100,
         portions: Object.fromEntries(portions.filter(([u, g]) => u.trim() && Number(g) > 0).map(([u, g]) => [u.trim().toLowerCase(), Math.round(Number(g))])),
         locked: locked || undefined,
+        // Keep the group explicit only when it was set before or differs from the name rules.
+        group: item.group || group !== inferred ? group : undefined,
+        abv: group === 'alcohol' && Number(abv) > 0 && Number(abv) < 80 ? Math.round(Number(abv) * 10) / 10 : undefined,
         source: changedValues ? 'manual' : item.source,
         purineSource: per100.purines !== item.per100.purines ? 'Corregido por ti' : item.purineSource,
       };
@@ -117,6 +125,27 @@ function EditSheet({ item, onClose }: { item: LibraryItem; onClose: () => void }
           <span>Otros nombres (separados por coma)</span>
           <input value={aliases} onChange={(e) => setAliases(e.target.value)} placeholder="p. ej. banano, banana" />
         </label>
+        <div className="field-row">
+          <label className="field">
+            <span>Impacto en la gota</span>
+            <select className="input" value={group} onChange={(e) => setGroup(e.target.value as ImpactGroup)}>
+              {IMPACT_GROUP_KEYS.map((g) => (
+                <option key={g} value={g}>
+                  {IMPACT_GROUPS[g].label} ({IMPACT_LEVELS[IMPACT_GROUPS[g].level].short.toLowerCase()})
+                </option>
+              ))}
+            </select>
+          </label>
+          {group === 'alcohol' && (
+            <label className="field">
+              <span>Alcohol (% vol.)</span>
+              <input type="number" inputMode="decimal" min={0} max={80} step="any" value={abv} placeholder={String(defaultAbv(name))} onChange={(e) => setAbv(e.target.value)} />
+            </label>
+          )}
+        </div>
+        <p className="muted" style={{ fontSize: 'var(--t-xs)', marginTop: -8 }}>
+          {IMPACT_GROUPS[group].why} Cambiarlo afecta también a las comidas ya anotadas.
+        </p>
         <p className="field-label">Valores por 100 g</p>
         <div className="nutrient-grid">
           {NUTRIENT_ORDER.map((k) => (
@@ -316,6 +345,7 @@ export default function PantryPage() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [sort, setSort] = useState<'uses' | 'purines' | 'az'>('uses');
+  const [groupFilter, setGroupFilter] = useState<ImpactGroup | 'all'>('all');
   const [editing, setEditing] = useState<LibraryItem | null>(null);
   const [merging, setMerging] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
@@ -333,8 +363,14 @@ export default function PantryPage() {
     if (filter === 'verified') list = list.filter((i) => i.locked || i.source === 'manual');
     if (filter === 'estimated') list = list.filter((i) => i.source === 'ai' || i.source === 'import');
     if (filter === 'high') list = list.filter((i) => i.per100.purines > 100);
+    if (groupFilter !== 'all') list = list.filter((i) => groupOf(i) === groupFilter);
     return list.sort((a, b) => (sort === 'purines' ? b.per100.purines - a.per100.purines : sort === 'az' ? a.name.localeCompare(b.name, 'es') : b.uses - a.uses || a.name.localeCompare(b.name, 'es')));
-  }, [library, query, filter, sort]);
+  }, [library, query, filter, sort, groupFilter]);
+  const groupCounts = useMemo(() => {
+    const c = new Map<ImpactGroup, number>();
+    for (const i of library.values()) c.set(groupOf(i), (c.get(groupOf(i)) ?? 0) + 1);
+    return c;
+  }, [library]);
 
   return (
     <div className="page pantry">
@@ -389,11 +425,21 @@ export default function PantryPage() {
                 </button>
               ))}
             </div>
-            <select className="input" style={{ width: 'auto', minHeight: 36 }} value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Ordenar">
-              <option value="uses">Más usados</option>
-              <option value="purines">Más purinas</option>
-              <option value="az">A–Z</option>
-            </select>
+            <div className="inline">
+              <select className="input" style={{ width: 'auto', minHeight: 36 }} value={groupFilter} onChange={(e) => setGroupFilter(e.target.value as typeof groupFilter)} aria-label="Grupo">
+                <option value="all">Todos los grupos</option>
+                {IMPACT_GROUP_KEYS.filter((g) => groupCounts.get(g)).map((g) => (
+                  <option key={g} value={g}>
+                    {IMPACT_GROUPS[g].label} ({groupCounts.get(g)})
+                  </option>
+                ))}
+              </select>
+              <select className="input" style={{ width: 'auto', minHeight: 36 }} value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Ordenar">
+                <option value="uses">Más usados</option>
+                <option value="purines">Más purinas</option>
+                <option value="az">A–Z</option>
+              </select>
+            </div>
           </div>
           <div className="inline">
             <button className={`btn btn--sm ${merging ? 'btn--primary' : ''}`} onClick={() => (setMerging(!merging), setSelected([]))} disabled={library.size < 2}>
@@ -418,9 +464,10 @@ export default function PantryPage() {
                   <div className="row__main">
                     <p className="row__title">
                       {i.name} {i.locked && <BadgeCheck className="verified" aria-label="Verificado" />}
+                      <ImpactTag group={groupOf(i)} />
                     </p>
                     <p className="row__sub num">
-                      {i.purineSource === NO_PURINE_DATA ? 'Sin dato de purinas' : `${fmt(i.per100.purines)} mg de purinas`} y {fmt(i.per100.calories)} kcal por 100 g. {SOURCE_LABEL[i.source]}
+                      {IMPACT_GROUPS[groupOf(i)].label}. {i.purineSource === NO_PURINE_DATA ? 'Sin dato de purinas' : `${fmt(i.per100.purines)} mg de purinas`} y {fmt(i.per100.calories)} kcal por 100 g. {SOURCE_LABEL[i.source]}
                       {i.uses ? `, usado ${i.uses} ${i.uses === 1 ? 'vez' : 'veces'}` : ''}
                     </p>
                   </div>

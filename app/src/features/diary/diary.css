@@ -558,6 +558,12 @@
   height: 15px;
   color: var(--ink-3);
 }
+.meal__flag {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--ink-2);
+}
 .meal__sub {
   font-size: var(--t-xs);
   color: var(--ink-3);
@@ -877,4 +883,52 @@
   .page.diary > .meals {
     grid-row: 3 / span 2;
   }
+}
+
+/* ---------- one-tap repeat ---------- */
+.repeat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.repeat__label {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--t-xs);
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.repeat__label svg {
+  width: 14px;
+  height: 14px;
+}
+.repeat__chips {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  padding: 2px 0;
+}
+.repeat__chips::-webkit-scrollbar {
+  display: none;
+}
+.repeat__chip {
+  flex: none;
+  max-width: 220px;
+  scroll-snap-align: start;
+}
+.repeat__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.repeat__mg {
+  flex: none;
+  color: var(--ink-3);
+  font-weight: 600;
 }

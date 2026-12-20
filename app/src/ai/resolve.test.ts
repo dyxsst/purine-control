@@ -141,6 +141,43 @@ describe('matchReference', () => {
   it('returns nothing when no reference food is named', () => {
     expect(matchReference('Refresco sabor cola')).toBeUndefined();
   });
+  it('does not read an oil, sauce or soup as the food it is made from', () => {
+    expect(matchReference('Aceite de soya')).toBeUndefined();
+    expect(matchReference('Sopa de pollo con fideos')).toBeUndefined();
+    expect(matchReference('Galletas sabor a fresa')).toBeUndefined();
+    expect(matchReference('Salsa de soya baja en sodio')?.id).toBe('salsa_soya');
+  });
+  it('still reads juice and plain foods', () => {
+    expect(matchReference('Sardinas en salsa de tomate')?.id).toMatch(/^sardina/);
+  });
+});
+
+describe('resolveIngredients (impact group)', () => {
+  it('stores the AI group on new pantry items and alcohol content only for alcohol', () => {
+    const r = resolveIngredients(
+      [
+        { name: 'Cerveza Balboa', quantity: 355, unit: 'ml', grams: 355, per100g: N(6, 43, 0), group: 'alcohol', abv: 5 },
+        { name: 'Arroz blanco cocido', quantity: 1, unit: 'taza', grams: 158, per100g: N(18, 130, 3), group: 'grains', abv: 5 },
+      ],
+      new Map(),
+    );
+    expect(r.ingredients[0]).toMatchObject({ group: 'alcohol', abv: 5 });
+    expect(r.upserts.find((u) => u.name === 'Cerveza Balboa')).toMatchObject({ group: 'alcohol', abv: 5 });
+    expect(r.ingredients[1].group).toBe('grains');
+    expect(r.ingredients[1].abv).toBeUndefined();
+  });
+  it("keeps the keeper's group over the AI's and ignores unknown groups", () => {
+    const lib = new Map([['pan_hamburguesa', item('pan_hamburguesa', 'Pan de hamburguesa', N(25, 270), { group: 'grains' })]]);
+    const r = resolveIngredients(
+      [
+        { name: 'Pan de hamburguesa', pantryKey: 'pan_hamburguesa', quantity: 1, unit: 'unidad', grams: 60, per100g: N(25, 270), group: 'red_meat' },
+        { name: 'Chicha de piña', quantity: 1, unit: 'vaso', grams: 250, per100g: N(1, 50, 0), group: 'bebida' },
+      ],
+      lib,
+    );
+    expect(r.ingredients[0].group).toBe('grains');
+    expect(r.ingredients[1].group).toBeUndefined();
+  });
 });
 
 describe('resolveBatch (several pending meals in one answer)', () => {

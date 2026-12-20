@@ -90,6 +90,47 @@
 .chart__tip-extra {
   opacity: 0.85;
 }
+.chart__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 0 0 4px;
+  padding: 0;
+  list-style: none;
+  font-size: var(--t-xs);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.chart__legend li,
+.chart__tip-parts li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.chart__legend i,
+.chart__tip-parts i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.chart__tip-parts {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.chart__tip-parts i {
+  box-shadow: 0 0 0 1.5px var(--bg);
+}
+.chart__tip-parts b {
+  margin-left: auto;
+  padding-left: 8px;
+  font-weight: 750;
+}
+.top-sources .impact-tag {
+  margin-left: 0;
+}
 
 .top-sources {
   display: grid;

@@ -1,3 +1,4 @@
+import { drinkLimits } from '../data/impact';
 import type { Limits, Nutrients } from '../lib/types';
 import './ember.css';
 
@@ -13,12 +14,39 @@ export const EMBER_LINES: Record<EmberMood, string> = {
   acaparando: '¡Directo al tesoro!',
 };
 
-export function moodFor(totals: Nutrients, limits: Limits, hasMeals: boolean): EmberMood {
-  if (!hasMeals) return 'curioso';
-  if (totals.purines > limits.purines.max) return 'enfermo';
-  if (totals.calories > limits.calories.max) return 'lleno';
-  if (totals.purines > limits.purines.warn || totals.calories > limits.calories.warn) return 'satisfecho';
-  return 'feliz';
+/** Alcohol (standard drinks) and sugary drinks (cans) of the day, rounded as shown. */
+export interface DrinkCounts {
+  drinks: number;
+  sugary: number;
+}
+
+type Why = 'purines' | 'calories' | 'drinks' | 'sugary' | null;
+
+function worst(totals: Nutrients, limits: Limits, counts?: DrinkCounts): { mood: EmberMood; why: Why } {
+  const d = drinkLimits(limits);
+  const drinks = counts?.drinks ?? 0;
+  const sugary = counts?.sugary ?? 0;
+  if (totals.purines > limits.purines.max) return { mood: 'enfermo', why: 'purines' };
+  if (drinks > d.drinks.max) return { mood: 'enfermo', why: 'drinks' };
+  if (sugary > d.sugaryDrinks.max) return { mood: 'enfermo', why: 'sugary' };
+  if (totals.calories > limits.calories.max) return { mood: 'lleno', why: 'calories' };
+  if (totals.purines > limits.purines.warn || totals.calories > limits.calories.warn) return { mood: 'satisfecho', why: 'purines' };
+  if (drinks > d.drinks.warn) return { mood: 'satisfecho', why: 'drinks' };
+  if (sugary > d.sugaryDrinks.warn) return { mood: 'satisfecho', why: 'sugary' };
+  return { mood: 'feliz', why: null };
+}
+
+export function moodFor(totals: Nutrients, limits: Limits, hasMeals: boolean, counts?: DrinkCounts): EmberMood {
+  return hasMeals ? worst(totals, limits, counts).mood : 'curioso';
+}
+
+/** What Ember says, naming the reason when it isn't purines. */
+export function emberLine(totals: Nutrients, limits: Limits, hasMeals: boolean, counts?: DrinkCounts): string {
+  if (!hasMeals) return EMBER_LINES.curioso;
+  const { mood, why } = worst(totals, limits, counts);
+  if (why === 'drinks') return mood === 'enfermo' ? 'Mucho alcohol hoy… agua, porfa.' : 'Una bebida ya cuenta. Suave.';
+  if (why === 'sugary') return mood === 'enfermo' ? 'Mucha azúcar líquida hoy. Agua, porfa.' : 'Ojo con lo dulce. Suave.';
+  return EMBER_LINES[mood];
 }
 
 const L = 'var(--ember-line)';

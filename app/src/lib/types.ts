@@ -26,6 +26,9 @@ export type ValueSource =
 
 export type Confidence = 'alta' | 'media' | 'baja';
 
+/** Which way a food pushes gout risk; see data/impact.ts for the evidence. */
+export type ImpactGroup = 'organ' | 'red_meat' | 'seafood' | 'poultry' | 'alcohol' | 'sugary' | 'plants' | 'grains' | 'eggs' | 'dairy' | 'protective' | 'other';
+
 export interface Ingredient {
   id: string;
   name: string;
@@ -40,6 +43,9 @@ export interface Ingredient {
   confidence?: Confidence;
   /** Grams per one unit, kept so the weight can be rebuilt after the quantity passes through 0. */
   perUnit?: number;
+  group?: ImpactGroup;
+  /** Alcohol by volume (%), for alcoholic drinks. */
+  abv?: number;
 }
 
 export type MealMethod = 'ai' | 'ai-photo' | 'ai-voice' | 'hoard' | 'history' | 'copy' | 'manual' | 'oracle' | 'barcode' | 'import';
@@ -84,6 +90,9 @@ export interface LibraryItem {
   locked?: boolean;
   /** Learned portion weights, e.g. { unidad: 50, taza: 158 }. */
   portions?: Record<string, number>;
+  group?: ImpactGroup;
+  /** Alcohol by volume (%), for alcoholic drinks. */
+  abv?: number;
   uses: number;
   lastUsed: number;
   updatedAt: number;
@@ -140,6 +149,16 @@ export interface WeeklyStats {
   topPurineSources: { name: string; mg: number }[];
   flares: number;
   uric?: number;
+  /** Purines by impact level (daily average) and the week's alcohol and sugary drinks. */
+  impact?: {
+    high: number;
+    medium: number;
+    low: number;
+    drinks: number;
+    drinkDays: number;
+    sugary: number;
+    sugaryDays: number;
+  };
 }
 
 export interface WeeklyReport {
@@ -182,6 +201,10 @@ export interface Limits {
   sugar: { max: number };
   water: { target: number };
   uricTarget: number;
+  /** Standard drinks of alcohol a day (missing in accounts created before December 2026). */
+  drinks?: { warn: number; max: number };
+  /** 355 ml servings of sugar-sweetened drinks and juices a day. */
+  sugaryDrinks?: { warn: number; max: number };
 }
 
 export type ThemePreset = 'esmeralda' | 'medianoche' | 'cristal' | 'custom';

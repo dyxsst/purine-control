@@ -1,7 +1,8 @@
 // DEV ONLY: canned Gemini answers so the AI flows can be exercised without a network.
 // Enabled with localStorage['pc.mockAI'] = '1' while running `npm run dev`. Never bundled in production.
 import type { AIRequest } from './provider';
-import { AMEND_SCHEMA, MEALS_SCHEMA, MEAL_SCHEMA, ORACLE_SCHEMA, PURINE_ESTIMATE_SCHEMA, REPORT_SCHEMA } from './schemas';
+import { AMEND_SCHEMA, LAB_SCHEMA, MEALS_SCHEMA, MEAL_SCHEMA, ORACLE_SCHEMA, PURINE_ESTIMATE_SCHEMA, REPORT_SCHEMA } from './schemas';
+import { classifyByName } from '../data/impact';
 import { matchReference } from './resolve';
 
 const p = (calories: number, purines: number, protein: number, carbs: number, fat: number, fiber: number, sodium: number, sugar: number) => ({
@@ -25,6 +26,8 @@ const ing = (name: string, quantity: number, unit: string, grams: number, per100
   fromLabel: false,
   confidence: 'media',
   per100g,
+  group: classifyByName(name),
+  abv: /cerveza/i.test(name) ? 5 : 0,
 });
 
 export async function mockAI<T>(req: AIRequest): Promise<T> {
@@ -107,6 +110,12 @@ export async function mockAI<T>(req: AIRequest): Promise<T> {
     const ref = matchReference(/Producto: (.*)/.exec(text)?.[1] ?? '');
     if (ref) return { purinesPer100g: ref.mg, referenceId: ref.id, confidence: 'alta', note: `Coincide con ${ref.name} de la tabla de referencia.` } as T;
     return { purinesPer100g: 12, referenceId: '', confidence: 'baja', note: 'Estimado por tipo de producto.' } as T;
+  }
+  if (req.schema === LAB_SCHEMA) {
+    // A report in µmol/L from two days ago, so the conversion shows.
+    const d = new Date(Date.now() - 2 * 86400000);
+    const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return { found: true, value: 404, unit: 'umol/L', date, note: 'Laboratorio de prueba' } as T;
   }
   return { ok: true } as T;
 }

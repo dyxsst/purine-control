@@ -61,6 +61,10 @@ export function computeLimits(p: Profile, purineMax = 400): Limits {
     sugar: { max: sugar },
     water: { target: Math.round(p.weightKg * 30 + (waterBonus[p.activity] ?? 0)) },
     uricTarget: 6,
+    // Risk rose from about one drink or one sugary drink a day (Choi 2004; Choi & Curhan 2008):
+    // any amount shows a warning, more than one is over the limit.
+    drinks: { warn: 0, max: 1 },
+    sugaryDrinks: { warn: 0, max: 1 },
   };
 }
 
