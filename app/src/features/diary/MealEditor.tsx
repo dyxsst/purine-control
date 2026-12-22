@@ -117,15 +117,7 @@ export default function MealEditor({ date, meal, onClose }: { date: string; meal
           <div className="spread">
             <p className="field-label">Ingredientes</p>
             <p className="num muted" style={{ fontSize: 'var(--t-sm)' }}>
-              {changed ? (
-                <>
-                  {fmt(before.purines)} → <strong>{fmt(after.purines)} mg</strong>, {fmt(after.calories)} kcal
-                </>
-              ) : (
-                <>
-                  {fmt(after.purines)} mg, {fmt(after.calories)} kcal
-                </>
-              )}
+              <Delta before={before.purines} after={after.purines} unit="mg" show={changed} />, <Delta before={before.calories} after={after.calories} unit="kcal" show={changed} />
             </p>
           </div>
           <ul className="edit-ings">
@@ -144,10 +136,15 @@ export default function MealEditor({ date, meal, onClose }: { date: string; meal
                     <span>g</span>
                   </label>
                 )}
-                <span className="edit-ings__pur num">{fmt(ing.nutrients.purines)} mg</span>
-                <button className="icon-btn icon-btn--quiet" aria-label={`Quitar ${ing.name}`} onClick={() => setIngs(ings.filter((_, i) => i !== idx))}>
-                  <Trash2 />
-                </button>
+                <span className="edit-ings__end">
+                  <span className="edit-ings__pur num">
+                    {fmt(ing.nutrients.purines)} mg
+                    <small>{fmt(ing.nutrients.calories)} kcal</small>
+                  </span>
+                  <button className="icon-btn icon-btn--quiet" aria-label={`Quitar ${ing.name}`} onClick={() => setIngs(ings.filter((_, i) => i !== idx))}>
+                    <Trash2 />
+                  </button>
+                </span>
               </li>
             ))}
           </ul>
@@ -214,5 +211,15 @@ export default function MealEditor({ date, meal, onClose }: { date: string; meal
         />
       )}
     </Sheet>
+  );
+}
+
+/** "198 → 212 mg" when the value changed in this edit, else just "212 mg". */
+function Delta({ before, after, unit, show }: { before: number; after: number; unit: string; show: boolean }) {
+  if (!show || before === after) return <>{`${fmt(after)} ${unit}`}</>;
+  return (
+    <>
+      {fmt(before)} → <strong>{`${fmt(after)} ${unit}`}</strong>
+    </>
   );
 }
