@@ -2,18 +2,19 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, GlassWater, Pencil, Plus, Refrigerator, Sparkles, Trash2, Utensils } from 'lucide-react';
 import Ember from '../../components/Ember';
-import { Seg, Sheet, ask } from '../../components/ui';
-import { deleteHoardItem, drinkFrom, logFromHoard, putHoardItem, putLibrary } from '../../data/actions';
+import { NumberField, Seg, Sheet, ask, guardClose } from '../../components/ui';
+import { deleteHoardItem, drinkFrom, logFromHoard, loggedToast, putHoardItem, putLibrary } from '../../data/actions';
 import { toast, useApp } from '../../data/store';
 import { analyzeMeal } from '../../ai/analyze';
 import { uid } from '../../lib/id';
-import { fmt, fmtMl, MEAL_LABELS } from '../../lib/nutrients';
+import { fmt, fmtMl } from '../../lib/nutrients';
 import { mealTotals, withAmount } from '../../lib/recalc';
 import type { HoardBottle, HoardMeal, Ingredient, LibraryItem, MealType } from '../../lib/types';
 import { useAI, useHoard } from '../shared/hooks';
 import IngredientPicker from '../shared/IngredientPicker';
 import MealTypePicker from '../diary/MealTypePicker';
-import { mealTypeForNow } from '../diary/Composer';
+import { longDate } from '../../lib/dates';
+import { mealTypeForNow } from '../../lib/mealType';
 import '../lair/lair.css';
 
 const BOTTLE_EMOJI = ['🥛', '🍶', '🏆', '🧃', '☕', '🫖', '🍵', '🥤', '🧉', '💧'];
@@ -25,10 +26,13 @@ function MealEditorSheet({ item, onClose }: { item: HoardMeal; onClose: () => vo
   const [adding, setAdding] = useState(false);
   const totals = mealTotals(ings);
   const isNew = !item.createdAt;
+  const setIng = (idx: number, next: Ingredient) => setIngs(ings.map((x, i) => (i === idx ? next : x)));
+  // A new meal that already has ingredients took an AI request or some picking: don't drop it silently.
+  const dirty = name !== item.name || ings !== item.ingredients || (isNew && ings.length > 0);
   return (
     <Sheet
       title={isNew ? 'Nueva comida para el tesoro' : 'Editar comida guardada'}
-      onClose={onClose}
+      onClose={guardClose(dirty, onClose)}
       actions={
         <>
           <button className="btn btn--quiet" onClick={onClose}>
@@ -67,14 +71,26 @@ function MealEditorSheet({ item, onClose }: { item: HoardMeal; onClose: () => vo
               <li key={ing.id}>
                 <span className="edit-ings__name">{ing.name}</span>
                 <label className="edit-ings__field">
-                  <span className="sr-only">Cantidad</span>
-                  <input type="number" inputMode="decimal" min={0} step="any" value={ing.quantity} onChange={(e) => setIngs(ings.map((x, i) => (i === idx ? withAmount(x, Number(e.target.value)) : x)))} />
+                  <span className="sr-only">Cantidad de {ing.name}</span>
+                  <NumberField value={ing.quantity} onValue={(n) => setIng(idx, withAmount(ing, n))} />
                   <span>{ing.unit}</span>
                 </label>
-                <span className="edit-ings__pur num">{fmt(ing.nutrients.purines)} mg</span>
-                <button className="icon-btn icon-btn--quiet" aria-label={`Quitar ${ing.name}`} onClick={() => setIngs(ings.filter((_, i) => i !== idx))}>
-                  <Trash2 />
-                </button>
+                {ing.unit !== 'g' && (
+                  <label className="edit-ings__field">
+                    <span className="sr-only">Gramos de {ing.name}</span>
+                    <NumberField value={ing.grams} onValue={(n) => setIng(idx, withAmount(ing, ing.quantity, n))} />
+                    <span>g</span>
+                  </label>
+                )}
+                <span className="edit-ings__end">
+                  <span className="edit-ings__pur num">
+                    {fmt(ing.nutrients.purines)} mg
+                    <small>{fmt(ing.nutrients.calories)} kcal</small>
+                  </span>
+                  <button className="icon-btn icon-btn--quiet" aria-label={`Quitar ${ing.name}`} onClick={() => setIngs(ings.filter((_, i) => i !== idx))}>
+                    <Trash2 />
+                  </button>
+                </span>
               </li>
             ))}
           </ul>
@@ -155,14 +171,13 @@ function UseSheet({ item, onClose }: { item: HoardMeal; onClose: () => void }) {
   return (
     <Sheet
       title={`Anotar «${item.name}»`}
-      subtitle={`En el diario del ${date}`}
+      subtitle={`En el diario del ${longDate(date).toLowerCase()}`}
       onClose={onClose}
       actions={
         <button
           className="btn btn--primary btn--block"
           onClick={() => {
-            logFromHoard(item, date, type);
-            toast(`Anotado en ${MEAL_LABELS[type].label.toLowerCase()}`, { tone: 'ok' });
+            loggedToast(date, logFromHoard(item, date, type), 'undo');
             onClose();
           }}
         >

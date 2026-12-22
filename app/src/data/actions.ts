@@ -2,9 +2,9 @@ import type { Day, HealthEntry, HoardBottle, HoardItem, HoardMeal, Ingredient, L
 import { NUTRIENT_KEYS } from '../lib/types';
 import { uid } from '../lib/id';
 import { mealTotals, withPer100 } from '../lib/recalc';
-import { addDays, todayKey } from '../lib/dates';
+import { addDays, longDate, todayKey } from '../lib/dates';
 import { BADGES, earnedBadges } from '../lib/badges';
-import { zeroNutrients } from '../lib/nutrients';
+import { fmt, zeroNutrients } from '../lib/nutrients';
 import { dayKeysOf, type DeepPartial } from './repo';
 import { bg, getRepo, toast, useApp } from './store';
 
@@ -26,6 +26,21 @@ export function logMeal(date: string, draft: MealDraft, libraryUpserts: LibraryI
   if (libraryUpserts.length) bg(getRepo().putLibrary(libraryUpserts));
   scheduleBadgeCheck();
   return meal;
+}
+
+/**
+ * Says what was logged, and on which day when it isn't today. Meals the AI read offer "Revisar",
+ * which opens them in the diary; repeats and pantry picks need no check, so they offer "Deshacer".
+ */
+export function loggedToast(date: string, meal: Meal, next: 'review' | 'undo', lead = 'Anotado') {
+  const when = date === todayKey() ? '' : ` el ${longDate(date).toLowerCase()}`;
+  toast(`${lead}${when}: ${meal.name}, ${fmt(meal.totals.purines)} mg de purinas`, {
+    tone: 'ok',
+    action:
+      next === 'review'
+        ? { label: 'Revisar', run: () => useApp.setState({ selectedDate: date, openMeal: meal.id }) }
+        : { label: 'Deshacer', run: () => bg(getRepo().deleteMeal(date, meal.id), 'deshacer') },
+  });
 }
 
 export function saveMeal(date: string, meal: Meal, libraryUpserts: LibraryItem[] = []): Meal {

@@ -28,6 +28,7 @@ import { saveLimits, saveProfile, saveSettings, checkBadges } from '../../data/a
 import { makeBackup, parseBackup, restoreBackup } from '../../data/backup';
 import { AI_MODELS, isFirebaseConfigured } from '../../data/firebase';
 import { CONDITION_LABELS } from '../../data/defaults';
+import { clearDraft } from '../../data/draft';
 import { signInWithGoogle, signOutKeeper } from '../../data/session';
 import { getRepo, toast, useApp } from '../../data/store';
 import { drinkLimits } from '../../data/impact';
@@ -623,6 +624,7 @@ function DataTools() {
                   setBusy('wipe');
                   try {
                     await getRepo().wipeAll();
+                    clearDraft();
                     toast('Listo: la guarida quedó vacía.', { tone: 'ok' });
                     setWipe(false);
                   } catch {

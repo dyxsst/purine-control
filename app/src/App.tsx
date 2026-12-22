@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { BookOpenText, Castle, CloudOff, FlaskConical, ScrollText, Sparkles } from 'lucide-react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { useApp } from './data/store';
@@ -46,6 +46,20 @@ function Banners() {
       )}
     </>
   );
+}
+
+/** "Revisar" on a toast can be tapped from any tab: the meal opens in the diary. */
+function OpenMealRoute() {
+  const wanted = useApp((s) => s.openMeal !== null);
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!wanted) return;
+    if (pathname !== '/') navigate('/');
+    // The meal's card has already taken the request by now. Still here means the meal is gone.
+    else useApp.setState({ openMeal: null });
+  }, [wanted, pathname, navigate]);
+  return null;
 }
 
 function UpdatePrompt() {
@@ -123,6 +137,7 @@ export default function App() {
           </main>
         </div>
       )}
+      <OpenMealRoute />
       <Toasts />
       <ConfirmHost />
       <Celebration />

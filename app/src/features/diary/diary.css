@@ -273,6 +273,7 @@
 .composer {
   display: grid;
   gap: var(--s3);
+  scroll-margin-top: calc(var(--s3) + var(--safe-t));
 }
 .composer__title {
   font-family: var(--font-display);
@@ -338,6 +339,27 @@
   gap: var(--s2);
   font-size: var(--t-sm);
   color: var(--ink-2);
+}
+
+.composer__day {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r-sm);
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+  font-size: var(--t-sm);
+  font-weight: 600;
+}
+.composer__day > span {
+  flex: 1;
+  min-width: 0;
+}
+.composer__day > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
 }
 
 /* ---------- pending meals */

@@ -2,18 +2,18 @@ import { useMemo, useState } from 'react';
 import { BookmarkPlus, ChefHat, Pencil, Utensils } from 'lucide-react';
 import Ember from '../../components/Ember';
 import { Seg } from '../../components/ui';
-import { hoardFromMeal, logMeal } from '../../data/actions';
-import { toast, useApp } from '../../data/store';
+import { hoardFromMeal, logMeal, loggedToast } from '../../data/actions';
+import { useApp } from '../../data/store';
 import { consultOracle, ORACLE_KINDS, type OracleBudget, type OracleOption } from '../../ai/oracle';
 import { addDays, todayKey } from '../../lib/dates';
-import { fmt, MEAL_LABELS } from '../../lib/nutrients';
+import { fmt } from '../../lib/nutrients';
 import { dayMeals, dayTotals, isLogged } from '../../lib/stats';
 import type { Meal, MealType } from '../../lib/types';
 import { uid } from '../../lib/id';
 import { useAI } from '../shared/hooks';
 import MealTypePicker from '../diary/MealTypePicker';
 import MealEditor from '../diary/MealEditor';
-import { mealTypeForNow } from '../diary/Composer';
+import { mealTypeForNow } from '../../lib/mealType';
 import '../diary/diary.css';
 import './oracle.css';
 
@@ -86,8 +86,9 @@ export default function OraclePage() {
   };
 
   const cooked = (o: OracleOption) => {
-    logMeal(today, { type, name: o.name, description: o.pitch, ingredients: o.ingredients, method: 'oracle' }, o.upserts);
-    toast(`Anotado en ${MEAL_LABELS[type].label.toLowerCase()}: ${o.name}`, { tone: 'ok' });
+    // The day at the time of the tap: this screen may have been open since yesterday.
+    const day = todayKey();
+    loggedToast(day, logMeal(day, { type, name: o.name, description: o.pitch, ingredients: o.ingredients, method: 'oracle' }, o.upserts), 'undo');
   };
 
   return (

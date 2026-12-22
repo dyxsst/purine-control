@@ -33,6 +33,12 @@ export interface AppState {
   health: HealthEntry[];
   reports: WeeklyReport[];
   selectedDate: string;
+  /** When the app last came back after a while in the background; 0 until then. */
+  resumedAt: number;
+  /** Set by "Anotar" in the nav: the composer takes the focus and clears it. */
+  compose: number;
+  /** A meal to open and scroll to in the diary (the "Revisar" button of a toast). */
+  openMeal: string | null;
   toasts: Toast[];
   celebrate: string | null;
   online: boolean;
@@ -52,6 +58,9 @@ export const useApp = create<AppState>(() => ({
   health: [],
   reports: [],
   selectedDate: todayKey(),
+  resumedAt: 0,
+  compose: 0,
+  openMeal: null,
   toasts: [],
   celebrate: null,
   online: typeof navigator === 'undefined' ? true : navigator.onLine,

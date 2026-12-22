@@ -2,6 +2,7 @@ import type { Day } from '../lib/types';
 import { addDays, todayKey } from '../lib/dates';
 import { applyTheme } from '../lib/theme';
 import { defaultBottles, defaultUser } from './defaults';
+import { clearDraft } from './draft';
 import { isFirebaseConfigured, loadFirebase } from './firebase';
 import { LocalRepo } from './localRepo';
 import { repairDayKeys } from './actions';
@@ -149,6 +150,7 @@ export async function signInWithGoogle() {
 }
 
 export async function signOutKeeper() {
+  clearDraft();
   if (useApp.getState().session.backend === 'local') {
     localStorage.removeItem(DEMO_FLAG);
     detach();

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Beer, BookmarkPlus, Camera, CalendarArrowUp, ChevronDown, Clock, Copy, CupSoda, Mic, Pencil, ScanBarcode, Sparkles, Trash2 } from 'lucide-react';
 import { ask } from '../../components/ui';
 import { deleteMeal, hoardFromMeal } from '../../data/actions';
@@ -38,6 +38,15 @@ function MealCard({ date, meal }: { date: string; meal: Meal }) {
   const [copying, setCopying] = useState<CopyMode | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const ai = useAI();
+  const cardRef = useRef<HTMLLIElement>(null);
+  // "Revisar" in the toast of a meal just logged: open this card and bring it into view.
+  const wanted = useApp((s) => s.openMeal === meal.id);
+  if (wanted && !open) setOpen(true);
+  useEffect(() => {
+    if (!wanted) return;
+    cardRef.current?.scrollIntoView({ block: 'center' });
+    useApp.setState({ openMeal: null });
+  }, [wanted]);
   const max = useApp((s) => s.user.limits.purines.max);
   const library = useApp((s) => s.library);
   // Share of the daily purine budget this meal used.
@@ -46,7 +55,7 @@ function MealCard({ date, meal }: { date: string; meal: Meal }) {
   const pending = meal.status === 'pending';
 
   return (
-    <li className={`meal ${open ? 'is-open' : ''}`} data-pending={pending || undefined}>
+    <li ref={cardRef} className={`meal ${open ? 'is-open' : ''}`} data-pending={pending || undefined}>
       <button
         className="meal__head"
         onClick={() => setOpen(!open)}
