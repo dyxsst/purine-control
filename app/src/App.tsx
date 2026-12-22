@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useRef } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useRef } from 'react';
 import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { BookOpenText, Castle, CloudOff, FlaskConical, ScrollText, Sparkles } from 'lucide-react';
+import { BookOpenText, Castle, CloudOff, FlaskConical, Plus, ScrollText, Sparkles } from 'lucide-react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { useApp } from './data/store';
 import { isFirebaseConfigured } from './data/firebase';
@@ -25,6 +25,27 @@ const NAV = [
   { to: '/oraculo', label: 'Oráculo', icon: Sparkles },
   { to: '/guarida', label: 'Guarida', icon: Castle },
 ];
+
+/** One tap from anywhere to the composer, which sits below the fold in the diary on a phone. */
+function LogButton() {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  return (
+    <button
+      type="button"
+      className="nav-log"
+      onClick={() => {
+        useApp.setState({ compose: Date.now() });
+        if (pathname !== '/') navigate('/');
+      }}
+    >
+      <span className="nav-pill">
+        <Plus aria-hidden="true" />
+      </span>
+      <span>Anotar</span>
+    </button>
+  );
+}
 
 function Banners() {
   const backend = useApp((s) => s.session.backend);
@@ -119,13 +140,16 @@ export default function App() {
               <Ember mood="feliz" size={40} title="Purine Control" />
               <span>Purine Control</span>
             </div>
-            {NAV.map(({ to, label, icon: Icon, end }) => (
-              <NavLink key={to} to={to} end={end}>
-                <span className="nav-pill">
-                  <Icon aria-hidden="true" />
-                </span>
-                <span>{label}</span>
-              </NavLink>
+            {NAV.map(({ to, label, icon: Icon, end }, i) => (
+              <Fragment key={to}>
+                {i === NAV.length / 2 && <LogButton />}
+                <NavLink to={to} end={end}>
+                  <span className="nav-pill">
+                    <Icon aria-hidden="true" />
+                  </span>
+                  <span>{label}</span>
+                </NavLink>
+              </Fragment>
             ))}
           </nav>
           <main>

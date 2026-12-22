@@ -44,7 +44,7 @@
   bottom: 0;
   z-index: 40;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   height: calc(var(--nav-h) + var(--safe-b));
   padding: 0 var(--s2) var(--safe-b);
   background: color-mix(in oklab, var(--surface) 92%, transparent);
@@ -86,6 +86,37 @@
 .nav a.active svg {
   transform: translateY(-1px) scale(1.06);
 }
+/* The action in the middle of the nav: same shape as its neighbours, always filled. */
+.nav-log {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary-ink);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.nav-log .nav-pill {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 32px;
+  border-radius: var(--r-pill);
+  background: var(--primary);
+  color: var(--on-primary);
+  transition: transform 0.12s var(--ease-out);
+}
+.nav-log:active .nav-pill {
+  transform: scale(0.94);
+}
+.nav-log svg {
+  width: 22px;
+  height: 22px;
+}
 [data-mode='contrast'] .nav a.active .nav-pill {
   outline: 2px solid var(--ink);
 }
@@ -123,6 +154,10 @@
   }
   .nav a .nav-pill {
     width: 36px;
+  }
+  /* With room for two columns the composer is always in view. */
+  .nav-log {
+    display: none;
   }
   .brand {
     display: flex;
