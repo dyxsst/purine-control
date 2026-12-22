@@ -6,7 +6,7 @@ import { addDays, longDate, todayKey } from '../lib/dates';
 import { BADGES, earnedBadges } from '../lib/badges';
 import { fmt, zeroNutrients } from '../lib/nutrients';
 import { dayKeysOf, type DeepPartial } from './repo';
-import { bg, getRepo, toast, useApp } from './store';
+import { bg, getRepo, settle, toast, useApp } from './store';
 
 const now = () => Date.now();
 
@@ -172,12 +172,12 @@ async function rewriteMeals(keys: string[], item: LibraryItem, scope: PropagateS
     }
     if (touched) changed.push({ ...d, keys: dayKeysOf(d) });
   }
-  if (changed.length) await repo.putDays(changed);
+  if (changed.length) await settle(repo.putDays(changed));
 
   for (const h of useApp.getState().hoard) {
     if (h.kind !== 'meal' || !h.ingredients.some((i) => keySet.has(i.key))) continue;
     const ingredients = h.ingredients.map(swap);
-    await repo.putHoard({ ...h, ingredients, totals: mealTotals(ingredients), updatedAt: now() });
+    await settle(repo.putHoard({ ...h, ingredients, totals: mealTotals(ingredients), updatedAt: now() }));
   }
   return count;
 }
@@ -199,7 +199,7 @@ export async function repairDayKeys(): Promise<number> {
 
 export async function updatePantryItem(item: LibraryItem, patch: Partial<LibraryItem>, scope: PropagateScope): Promise<number> {
   const next: LibraryItem = { ...item, ...patch, updatedAt: now() };
-  await getRepo().putLibrary([next]);
+  await settle(getRepo().putLibrary([next]));
   scheduleBadgeCheck();
   if (scope === 'none') return 0;
   return rewriteMeals([item.key], next, scope);
@@ -221,9 +221,9 @@ export async function mergePantryItems(primary: LibraryItem, others: LibraryItem
     portions: Object.assign({}, ...others.map((o) => o.portions ?? {}), primary.portions ?? {}),
     updatedAt: now(),
   };
-  await getRepo().putLibrary([merged]);
+  await settle(getRepo().putLibrary([merged]));
   const count = await rewriteMeals(all.map((i) => i.key), merged, 'all');
-  await getRepo().deleteLibrary(others.map((o) => o.key));
+  await settle(getRepo().deleteLibrary(others.map((o) => o.key)));
   return count;
 }
 

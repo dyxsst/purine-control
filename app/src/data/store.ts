@@ -97,6 +97,36 @@ export function dismissToast(id: number) {
   useApp.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
 }
 
+/**
+ * Waits for a write to be confirmed, but not forever. Firestore saves on the device at once and
+ * confirms only when the server answers, so without a connection the promise never settles and a
+ * "Guardar" button would spin until the signal came back. The change is safe either way.
+ */
+export function settle(promise: Promise<unknown>, ms = 8000): Promise<void> {
+  if (navigator.onLine === false) {
+    bg(promise);
+    return Promise.resolve();
+  }
+  return new Promise((resolve, reject) => {
+    let waiting = true;
+    const timer = setTimeout(() => {
+      waiting = false;
+      resolve();
+    }, ms);
+    promise.then(
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      (err) => {
+        clearTimeout(timer);
+        if (waiting) reject(err);
+        else bg(Promise.reject(err)); // too late for the caller, but the keeper still hears about it
+      },
+    );
+  });
+}
+
 /** Report a failed background write without blocking the UI. */
 export function bg(promise: Promise<unknown>, what = 'guardar') {
   promise.catch((err) => {
