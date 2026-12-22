@@ -78,10 +78,26 @@ export async function analyzePending(meal: Meal): Promise<boolean> {
   }
 }
 
-/** Pending meals in the loaded diary, oldest first, minus those already being analyzed. */
-export function pendingMeals(): Meal[] {
+/** Pending meals inside the batch request that "Analizar todas" or an automatic run sent. */
+const batching = new Set<string>();
+
+/** True while the meal exists and still waits for its analysis. */
+export function isPending(id: string): boolean {
+  return findMeal(id)?.meal.status === 'pending';
+}
+
+/** Pending and nothing is working on it right now, so it's worth telling the keeper. */
+export function isStillWaiting(id: string): boolean {
+  return isPending(id) && !batching.has(id);
+}
+
+/**
+ * Pending meals in the loaded diary, oldest first. Automatic runs skip the ones whose own request
+ * is still on its way; the "Analizar todas" button sends them too, since that request may be stuck.
+ */
+export function pendingMeals(includeInFlight = false): Meal[] {
   const out: Meal[] = [];
-  for (const d of useApp.getState().days.values()) for (const m of dayMeals(d)) if (m.status === 'pending' && !inFlight.has(m.id)) out.push(m);
+  for (const d of useApp.getState().days.values()) for (const m of dayMeals(d)) if (m.status === 'pending' && (includeInFlight || !inFlight.has(m.id))) out.push(m);
   return out.sort((a, b) => a.createdAt - b.createdAt);
 }
 
@@ -93,7 +109,6 @@ export interface PendingRun {
 
 let current: Promise<PendingRun> | null = null;
 let pausedUntil = 0;
-let wantsReport = false;
 
 const plural = (n: number) => (n === 1 ? '1 comida pendiente' : `${n} comidas pendientes`);
 
@@ -101,31 +116,40 @@ const plural = (n: number) => (n === 1 ? '1 comida pendiente' : `${n} comidas pe
  * Analyze the pending meals several at a time: up to 5 meals (or 8 photos and recordings) per AI
  * request, so a backlog costs one or two requests of the daily quota instead of one per meal.
  * Stops at the first error; after a passing problem, automatic runs wait 2 minutes (15 after a
- * quota error). `manual` is the "Analizar todas" button: it never waits, joins a run already
- * going, and always gets a message, including the reason when it fails.
+ * quota error). `manual` is the "Analizar todas" button: it never waits for a pause, sends every
+ * pending meal (also those saved with "Guardar para después" whose first request hasn't come
+ * back), runs again after an automatic run already going, and always says what happened.
  */
-export function analyzeAllPending(opts: { manual?: boolean } = {}): Promise<PendingRun> {
-  if (opts.manual) wantsReport = true;
-  if (current) return current;
-  const list = pendingMeals();
-  if (!list.length || (!opts.manual && Date.now() < pausedUntil) || !aiStatus().available || !navigator.onLine) {
-    if (opts.manual && list.length) toast(navigator.onLine ? 'La IA no está conectada.' : 'Sin conexión.', { tone: 'warn' });
-    wantsReport = false;
-    return Promise.resolve({ done: 0, left: list.length });
+export async function analyzeAllPending(opts: { manual?: boolean } = {}): Promise<PendingRun> {
+  const manual = !!opts.manual;
+  if (current) {
+    if (!manual) return current;
+    await current.catch(() => undefined); // then send whatever it didn't cover
   }
-  current = runPending(list).then((r) => {
+  const list = pendingMeals(manual);
+  if (!list.length) return { done: 0, left: 0 };
+  if (!aiStatus().available || !navigator.onLine) {
+    if (manual) toast(navigator.onLine ? 'La IA no está conectada. Revísala en Guarida, en IA.' : 'Sin conexión: las analizo cuando vuelva la señal.', { tone: 'warn' });
+    return { done: 0, left: list.length };
+  }
+  if (!manual && Date.now() < pausedUntil) return { done: 0, left: list.length };
+
+  const run = runPending(list).then((r) => {
     if (r.done) toast(`Analicé ${plural(r.done)}.${r.left ? ` Quedan ${r.left}.` : ''}`, { tone: r.left ? 'warn' : 'ok' });
-    if (wantsReport && r.error) toast(`${r.error.message} ${r.left ? `Quedan ${plural(r.left)}.` : ''}`, { tone: 'warn' });
-    else if (wantsReport && !r.done && r.left) toast('La IA no reconoció comida en las pendientes. Ábrelas y revisa su descripción.', { tone: 'warn' });
-    wantsReport = false;
-    current = null;
+    if (manual && r.error) toast(`${r.error.message} ${r.left ? `Quedan ${plural(r.left)}.` : ''}`, { tone: 'warn' });
+    else if (manual && !r.done && r.left) toast('La IA no reconoció comida en las pendientes. Ábrelas y revisa su descripción.', { tone: 'warn' });
+    if (current === run) current = null;
     return r;
   });
-  return current;
+  current = run;
+  return run;
 }
 
 async function runPending(list: Meal[]): Promise<PendingRun> {
-  let done = 0;
+  const completed = new Set<string>();
+  // The store updates after the write, so a meal completed here may still read as pending.
+  const stillLeft = () => list.filter((m) => !completed.has(m.id) && isPending(m.id)).length;
+  for (const m of list) batching.add(m.id);
   try {
     const items = await Promise.all(
       list.map(async (meal) => {
@@ -138,12 +162,15 @@ async function runPending(list: Meal[]): Promise<PendingRun> {
         chunk.map(({ meal, data }) => ({ id: meal.id, type: meal.type, text: meal.description ?? '', images: data.images, audio: data.audio })),
         useApp.getState().library,
       );
-      for (const [id, r] of results) if (!(r instanceof AIError) && completePending(id, r)) done++;
+      for (const [id, r] of results) if (!(r instanceof AIError) && completePending(id, r)) completed.add(id);
     }
-    return { done, left: list.length - done };
+    // Count what is still pending: a meal's own earlier request may have completed it meanwhile.
+    return { done: completed.size, left: stillLeft() };
   } catch (err) {
     const error = classifyError(err);
     if (TRANSIENT_AI_ERRORS.has(error.kind)) pausedUntil = Date.now() + (error.kind === 'quota' ? 15 : 2) * 60_000;
-    return { done, left: list.length - done, error };
+    return { done: completed.size, left: stillLeft(), error };
+  } finally {
+    for (const m of list) batching.delete(m.id);
   }
 }

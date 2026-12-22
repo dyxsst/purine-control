@@ -704,7 +704,7 @@
   color: var(--ink-3);
 }
 .edit-ings__field input {
-  width: 74px;
+  width: 68px;
   min-height: 36px;
   padding: 4px 8px;
   border: 1.5px solid var(--line-strong);
@@ -713,7 +713,21 @@
   font-size: 16px;
   text-align: right;
 }
+/* Values and the remove button wrap together, so the button never ends up alone on a line. */
+.edit-ings__end {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+.edit-ings__pur small {
+  display: block;
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+  font-weight: 600;
+}
 .edit-ings__pur {
+  line-height: 1.25;
   min-width: 64px;
   text-align: right;
   font-weight: 700;

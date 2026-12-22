@@ -1,6 +1,6 @@
 // DEV ONLY: canned Gemini answers so the AI flows can be exercised without a network.
 // Enabled with localStorage['pc.mockAI'] = '1' while running `npm run dev`. Never bundled in production.
-import type { AIRequest } from './provider';
+import { AIError, type AIErrorKind, type AIRequest } from './provider';
 import { AMEND_SCHEMA, LAB_SCHEMA, MEALS_SCHEMA, MEAL_SCHEMA, ORACLE_SCHEMA, PURINE_ESTIMATE_SCHEMA, REPORT_SCHEMA } from './schemas';
 import { classifyByName } from '../data/impact';
 import { matchReference } from './resolve';
@@ -31,8 +31,11 @@ const ing = (name: string, quantity: number, unit: string, grams: number, per100
 });
 
 export async function mockAI<T>(req: AIRequest): Promise<T> {
-  // localStorage['pc.mockDelay'] = ms simulates a slow model.
+  // localStorage['pc.mockFail'] = 'timeout' | 'busy' | 'quota' makes requests started while it is
+  // set fail after the delay; localStorage['pc.mockDelay'] = ms simulates a slow model.
+  const fail = localStorage.getItem('pc.mockFail') as AIErrorKind | null;
   await new Promise((r) => setTimeout(r, Number(localStorage.getItem('pc.mockDelay')) || 600));
+  if (fail) throw new AIError(fail, fail === 'timeout' ? 'La IA tardó demasiado en responder.' : fail === 'quota' ? 'Se acabó la cuota de la IA por hoy.' : 'La IA está saturada.');
   const text = req.parts.map((x) => ('text' in x ? x.text : '')).join(' ');
   if (req.schema === MEAL_SCHEMA) {
     const said = /Texto del guardián: """([^"]*)"""/.exec(text)?.[1] ?? '';

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Camera, Clock, ImagePlus, Mic, MicOff, Refrigerator, ScanBarcode, Sparkles, X } from 'lucide-react';
 import { cloneIngredients, logFromHoard, logMeal } from '../../data/actions';
-import { completePending, inFlight, keepPendingMedia } from '../../data/pending';
+import { completePending, inFlight, isStillWaiting, keepPendingMedia } from '../../data/pending';
 import { toast, useApp } from '../../data/store';
 import { analyzeMeal } from '../../ai/analyze';
 import { TRANSIENT_AI_ERRORS, type AIError } from '../../ai/provider';
@@ -158,8 +158,12 @@ export default function Composer({ date }: { date: string }) {
       toast(`Anotado: ${meal.name}, ${fmt(meal.totals.purines)} mg de purinas`, { tone: 'ok' });
       reset();
     } catch (err) {
-      if (current.detached) return; // it stays pending
       const e = err as AIError;
+      if (current.detached) {
+        // It stays pending; say so unless "Analizar todas" already took care of it.
+        if (isStillWaiting(current.pendingId)) toast(`${e.message || 'No pude analizarla.'} Sigue pendiente: toca «Analizar» cuando quieras.`, { tone: 'warn' });
+        return;
+      }
       if (TRANSIENT_AI_ERRORS.has(e.kind)) savePending(`${e.message} La guardé como pendiente y la analizo más tarde.`);
       else setError(e.message || 'No pude analizar la comida.');
     } finally {
