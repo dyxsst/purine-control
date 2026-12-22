@@ -2,11 +2,11 @@ import type { Day, HealthEntry, HoardBottle, HoardItem, HoardMeal, Ingredient, L
 import { NUTRIENT_KEYS } from '../lib/types';
 import { uid } from '../lib/id';
 import { mealTotals, withPer100 } from '../lib/recalc';
-import { addDays, todayKey } from '../lib/dates';
+import { addDays, longDate, todayKey } from '../lib/dates';
 import { BADGES, earnedBadges } from '../lib/badges';
-import { zeroNutrients } from '../lib/nutrients';
+import { fmt, zeroNutrients } from '../lib/nutrients';
 import { dayKeysOf, type DeepPartial } from './repo';
-import { bg, getRepo, toast, useApp } from './store';
+import { bg, getRepo, settle, toast, useApp } from './store';
 
 const now = () => Date.now();
 
@@ -26,6 +26,21 @@ export function logMeal(date: string, draft: MealDraft, libraryUpserts: LibraryI
   if (libraryUpserts.length) bg(getRepo().putLibrary(libraryUpserts));
   scheduleBadgeCheck();
   return meal;
+}
+
+/**
+ * Says what was logged, and on which day when it isn't today. Meals the AI read offer "Revisar",
+ * which opens them in the diary; repeats and pantry picks need no check, so they offer "Deshacer".
+ */
+export function loggedToast(date: string, meal: Meal, next: 'review' | 'undo', lead = 'Anotado') {
+  const when = date === todayKey() ? '' : ` el ${longDate(date).toLowerCase()}`;
+  toast(`${lead}${when}: ${meal.name}, ${fmt(meal.totals.purines)} mg de purinas`, {
+    tone: 'ok',
+    action:
+      next === 'review'
+        ? { label: 'Revisar', run: () => useApp.setState({ selectedDate: date, openMeal: meal.id }) }
+        : { label: 'Deshacer', run: () => bg(getRepo().deleteMeal(date, meal.id), 'deshacer') },
+  });
 }
 
 export function saveMeal(date: string, meal: Meal, libraryUpserts: LibraryItem[] = []): Meal {
@@ -157,12 +172,12 @@ async function rewriteMeals(keys: string[], item: LibraryItem, scope: PropagateS
     }
     if (touched) changed.push({ ...d, keys: dayKeysOf(d) });
   }
-  if (changed.length) await repo.putDays(changed);
+  if (changed.length) await settle(repo.putDays(changed));
 
   for (const h of useApp.getState().hoard) {
     if (h.kind !== 'meal' || !h.ingredients.some((i) => keySet.has(i.key))) continue;
     const ingredients = h.ingredients.map(swap);
-    await repo.putHoard({ ...h, ingredients, totals: mealTotals(ingredients), updatedAt: now() });
+    await settle(repo.putHoard({ ...h, ingredients, totals: mealTotals(ingredients), updatedAt: now() }));
   }
   return count;
 }
@@ -184,7 +199,7 @@ export async function repairDayKeys(): Promise<number> {
 
 export async function updatePantryItem(item: LibraryItem, patch: Partial<LibraryItem>, scope: PropagateScope): Promise<number> {
   const next: LibraryItem = { ...item, ...patch, updatedAt: now() };
-  await getRepo().putLibrary([next]);
+  await settle(getRepo().putLibrary([next]));
   scheduleBadgeCheck();
   if (scope === 'none') return 0;
   return rewriteMeals([item.key], next, scope);
@@ -206,9 +221,9 @@ export async function mergePantryItems(primary: LibraryItem, others: LibraryItem
     portions: Object.assign({}, ...others.map((o) => o.portions ?? {}), primary.portions ?? {}),
     updatedAt: now(),
   };
-  await getRepo().putLibrary([merged]);
+  await settle(getRepo().putLibrary([merged]));
   const count = await rewriteMeals(all.map((i) => i.key), merged, 'all');
-  await getRepo().deleteLibrary(others.map((o) => o.key));
+  await settle(getRepo().deleteLibrary(others.map((o) => o.key)));
   return count;
 }
 

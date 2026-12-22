@@ -33,6 +33,12 @@ export interface AppState {
   health: HealthEntry[];
   reports: WeeklyReport[];
   selectedDate: string;
+  /** When the app last came back after a while in the background; 0 until then. */
+  resumedAt: number;
+  /** Set by "Anotar" in the nav: the composer takes the focus and clears it. */
+  compose: number;
+  /** A meal to open and scroll to in the diary (the "Revisar" button of a toast). */
+  openMeal: string | null;
   toasts: Toast[];
   celebrate: string | null;
   online: boolean;
@@ -52,6 +58,9 @@ export const useApp = create<AppState>(() => ({
   health: [],
   reports: [],
   selectedDate: todayKey(),
+  resumedAt: 0,
+  compose: 0,
+  openMeal: null,
   toasts: [],
   celebrate: null,
   online: typeof navigator === 'undefined' ? true : navigator.onLine,
@@ -86,6 +95,36 @@ export function toast(text: string, opts: Omit<Toast, 'id' | 'text'> = {}) {
 
 export function dismissToast(id: number) {
   useApp.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+}
+
+/**
+ * Waits for a write to be confirmed, but not forever. Firestore saves on the device at once and
+ * confirms only when the server answers, so without a connection the promise never settles and a
+ * "Guardar" button would spin until the signal came back. The change is safe either way.
+ */
+export function settle(promise: Promise<unknown>, ms = 8000): Promise<void> {
+  if (navigator.onLine === false) {
+    bg(promise);
+    return Promise.resolve();
+  }
+  return new Promise((resolve, reject) => {
+    let waiting = true;
+    const timer = setTimeout(() => {
+      waiting = false;
+      resolve();
+    }, ms);
+    promise.then(
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      (err) => {
+        clearTimeout(timer);
+        if (waiting) reject(err);
+        else bg(Promise.reject(err)); // too late for the caller, but the keeper still hears about it
+      },
+    );
+  });
 }
 
 /** Report a failed background write without blocking the UI. */

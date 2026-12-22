@@ -1,27 +1,19 @@
-import { useMemo, useRef, useState } from 'react';
-import { Camera, Clock, ImagePlus, Mic, MicOff, Refrigerator, ScanBarcode, Sparkles, X } from 'lucide-react';
-import { cloneIngredients, logFromHoard, logMeal } from '../../data/actions';
-import { completePending, inFlight, isStillWaiting, keepPendingMedia } from '../../data/pending';
-import { toast, useApp } from '../../data/store';
-import { analyzeMeal } from '../../ai/analyze';
-import { TRANSIENT_AI_ERRORS, type AIError } from '../../ai/provider';
-import { encodeImage, thumbnailFromDataUrl, type EncodedAudio, type EncodedImage } from '../../lib/media';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { CalendarClock, Camera, Clock, ImagePlus, Mic, MicOff, Refrigerator, ScanBarcode, Sparkles, X } from 'lucide-react';
+import { cloneIngredients, logFromHoard, logMeal, loggedToast } from '../../data/actions';
+import { clearDraft, hasDraft, resetMealType, useDraft } from '../../data/draft';
+import { useApp } from '../../data/store';
+import { saveDraftForLater, submitDraft } from '../../data/submitDraft';
+import { longDate, todayKey } from '../../lib/dates';
+import { encodeImage } from '../../lib/media';
 import { matchesQuery } from '../../lib/normalize';
 import { fmt } from '../../lib/nutrients';
-import type { LibraryItem, MealMethod, MealType } from '../../lib/types';
+import type { LibraryItem } from '../../lib/types';
 import IngredientPicker, { type PickResult } from '../shared/IngredientPicker';
 import MealTypePicker from './MealTypePicker';
 import RepeatChips from './RepeatChips';
 import { useAI, useHoard, useRecentMeals } from '../shared/hooks';
 import { useVoice } from '../shared/useVoice';
-
-export function mealTypeForNow(d = new Date()): MealType {
-  const h = d.getHours() + d.getMinutes() / 60;
-  if (h >= 4 && h < 11) return 'breakfast';
-  if (h >= 11 && h < 16) return 'lunch';
-  if (h >= 18 && h < 23) return 'dinner';
-  return 'snack';
-}
 
 type Suggestion =
   | { kind: 'hoard'; id: string; label: string; sub: string; run: () => void }
@@ -29,39 +21,29 @@ type Suggestion =
   | { kind: 'pantry'; id: string; label: string; sub: string; item: LibraryItem };
 
 export default function Composer({ date }: { date: string }) {
-  const [type, setType] = useState<MealType>(mealTypeForNow);
-  const [text, setText] = useState('');
-  const [images, setImages] = useState<EncodedImage[]>([]);
-  const [audio, setAudio] = useState<EncodedAudio | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { type, text, images, audio, busy, error } = useDraft();
+  const set = useDraft.setState;
   const [picker, setPicker] = useState<null | { start: 'search' | 'barcode'; item?: LibraryItem }>(null);
   const [focus, setFocus] = useState(false);
   const [active, setActive] = useState(-1);
   const baseText = useRef('');
-  // The analysis on its way. "Guardar para después" detaches it: the meal is saved as pending at
-  // once, and if the answer still arrives, it completes that pending meal.
-  const job = useRef<{ detached: boolean; pendingId: string; savePending: (why: string) => string } | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const library = useApp((s) => s.library);
-  const savePhotos = useApp((s) => s.user.settings.savePhotos);
   const ai = useAI();
   const { meals: hoardMeals } = useHoard();
   const recent = useRecentMeals();
 
   const voice = useVoice({
-    onTranscript: (t) => setText(`${baseText.current}${baseText.current && t ? ' ' : ''}${t}`),
-    onAudio: (a) => setAudio(a),
+    onTranscript: (t) => set({ text: `${baseText.current}${baseText.current && t ? ' ' : ''}${t}` }),
+    onAudio: (a) => set({ audio: a }),
   });
 
-  const reset = () => {
-    setText('');
-    setImages([]);
-    setAudio(null);
-    setError(null);
-  };
+  // Coming back to the diary without a draft: suggest the meal of this hour again.
+  useEffect(resetMealType, []);
 
   const suggestions: Suggestion[] = useMemo(() => {
     const q = text.trim();
@@ -74,9 +56,8 @@ export default function Composer({ date }: { date: string }) {
         label: h.name,
         sub: `Del tesoro: ${fmt(h.totals.purines)} mg de purinas`,
         run: () => {
-          logFromHoard(h, date, type);
-          toast(`Anotado del tesoro: ${h.name}`, { tone: 'ok' });
-          reset();
+          loggedToast(date, logFromHoard(h, date, type), 'undo', 'Anotado del tesoro');
+          clearDraft();
         },
       });
     }
@@ -88,9 +69,8 @@ export default function Composer({ date }: { date: string }) {
         label: r.name,
         sub: `Ya lo comiste: ${fmt(r.meal.totals.purines)} mg de purinas`,
         run: () => {
-          logMeal(date, { type, name: r.meal.name, ingredients: cloneIngredients(r.meal.ingredients), method: 'history', photos: r.meal.photos });
-          toast(`Anotado otra vez: ${r.name}`, { tone: 'ok' });
-          reset();
+          loggedToast(date, logMeal(date, { type, name: r.meal.name, ingredients: cloneIngredients(r.meal.ingredients), method: 'history', photos: r.meal.photos }), 'undo', 'Anotado otra vez');
+          clearDraft();
         },
       });
     }
@@ -110,105 +90,59 @@ export default function Composer({ date }: { date: string }) {
     if (!files?.length) return;
     try {
       const encoded = await Promise.all([...files].slice(0, 4 - images.length).map((f) => encodeImage(f)));
-      setImages((prev) => [...prev, ...encoded].slice(0, 4));
+      set((d) => ({ images: [...d.images, ...encoded].slice(0, 4), error: null }));
     } catch {
-      setError('No pude leer esa imagen. Prueba con otra.');
+      set({ error: 'No pude leer esa imagen. Prueba con otra.' });
     }
   };
 
-  const submit = async () => {
-    if (busy || (!text.trim() && !images.length && !audio)) return;
-    setError(null);
-    const method: MealMethod = images.length ? 'ai-photo' : audio ? 'ai-voice' : 'ai';
-    const photos = savePhotos && images.length ? await Promise.all(images.slice(0, 3).map((i) => thumbnailFromDataUrl(i.dataUrl).catch(() => ''))) : undefined;
-
-    const savePending = (why: string) => {
-      const meal = logMeal(date, {
-        type,
-        name: text.trim().slice(0, 40) || `Pendiente: ${images.length ? 'comida con fotos' : 'nota de voz'}`,
-        description: text.trim() || undefined,
-        ingredients: [],
-        method,
-        photos: photos?.filter(Boolean),
-        status: 'pending',
-      });
-      keepPendingMedia(meal.id, { images, audio: audio ?? undefined });
-      toast(why, { tone: 'warn' });
-      reset();
-      return meal.id;
-    };
-
-    if (!ai.available) return void savePending('La guardé como pendiente. Conecta la IA en Guarida para analizarla.');
-    if (!navigator.onLine) return void savePending('Sin conexión: la guardé como pendiente y la analizo al volver.');
-
-    const current = { detached: false, pendingId: '', savePending };
-    job.current = current;
-    setBusy(true);
-    try {
-      const r = await analyzeMeal({ text, images, audio: audio ?? undefined }, library);
-      if (current.detached) {
-        if (completePending(current.pendingId, r)) toast(`Analicé «${r.name}»`, { tone: 'ok' });
-        return;
-      }
-      const meal = logMeal(
-        date,
-        { type, name: r.name, description: text.trim() || undefined, ingredients: r.ingredients, method, photos: photos?.filter(Boolean), note: r.note, status: 'ok' },
-        r.upserts,
-      );
-      toast(`Anotado: ${meal.name}, ${fmt(meal.totals.purines)} mg de purinas`, { tone: 'ok' });
-      reset();
-    } catch (err) {
-      const e = err as AIError;
-      if (current.detached) {
-        // It stays pending; say so unless "Analizar todas" already took care of it.
-        if (isStillWaiting(current.pendingId)) toast(`${e.message || 'No pude analizarla.'} Sigue pendiente: toca «Analizar» cuando quieras.`, { tone: 'warn' });
-        return;
-      }
-      if (TRANSIENT_AI_ERRORS.has(e.kind)) savePending(`${e.message} La guardé como pendiente y la analizo más tarde.`);
-      else setError(e.message || 'No pude analizar la comida.');
-    } finally {
-      if (current.detached) inFlight.delete(current.pendingId);
-      if (job.current === current) {
-        job.current = null;
-        setBusy(false);
-      }
-    }
-  };
-
-  const saveForLater = () => {
-    const current = job.current;
-    if (!current || current.detached) return;
-    current.detached = true;
-    current.pendingId = current.savePending('La guardé como pendiente. Si la IA responde en el próximo minuto, la completo sola.');
-    inFlight.add(current.pendingId);
-    job.current = null;
-    setBusy(false);
-  };
+  const submit = () => submitDraft(date);
 
   const onPicked = (r: PickResult) => {
     const meal = logMeal(date, { type, name: r.name || 'Comida', ingredients: r.ingredients, method: r.method }, r.upserts);
-    toast(`Anotado: ${meal.name}, ${fmt(meal.totals.purines)} mg de purinas`, { tone: 'ok' });
+    loggedToast(date, meal, 'undo');
     setPicker(null);
-    reset();
+    clearDraft();
   };
 
+  const drafting = hasDraft({ text, images, audio });
   const showSuggestions = focus && suggestions.length > 0;
 
+  // "Anotar" in the bottom nav: on a phone this box starts below the day's status.
+  const compose = useApp((s) => s.compose);
+  useEffect(() => {
+    if (!compose) return;
+    useApp.setState({ compose: 0 });
+    inputRef.current?.focus();
+    // The section's top, so the meal type and the repeat chips stay visible above the keyboard.
+    sectionRef.current?.scrollIntoView({ block: 'start' });
+  }, [compose]);
+
   return (
-    <section className="composer" aria-labelledby="composer-title">
+    <section className="composer" aria-labelledby="composer-title" ref={sectionRef}>
       <h2 id="composer-title" className="composer__title">
         ¿Qué devoró tu dragón?
       </h2>
-      <MealTypePicker value={type} onChange={setType} />
-      {!busy && !text.trim() && !images.length && !audio && <RepeatChips date={date} type={type} />}
+      {date !== todayKey() && (
+        <p className="composer__day">
+          <CalendarClock aria-hidden="true" />
+          <span>Se anota el {longDate(date).toLowerCase()}</span>
+          <button type="button" className="btn btn--sm" onClick={() => useApp.setState({ selectedDate: todayKey() })}>
+            Pasar a hoy
+          </button>
+        </p>
+      )}
+      <MealTypePicker value={type} onChange={(t) => set({ type: t })} />
+      {!busy && !drafting && <RepeatChips date={date} type={type} />}
       <div className="composer__box">
         <textarea
+          ref={inputRef}
           className="composer__input"
           rows={2}
           value={text}
           placeholder={images.length ? 'Agrega contexto o anota así' : 'p. ej. 2 huevos revueltos, una tortilla y café con leche'}
           onChange={(e) => {
-            setText(e.target.value);
+            set({ text: e.target.value, error: null });
             setActive(-1);
           }}
           onFocus={() => setFocus(true)}
@@ -250,7 +184,7 @@ export default function Composer({ date }: { date: string }) {
             {images.map((img, i) => (
               <div className="thumb" key={i}>
                 <img src={img.dataUrl} alt={`Foto ${i + 1}`} />
-                <button onClick={() => setImages(images.filter((_, j) => j !== i))} aria-label={`Quitar foto ${i + 1}`}>
+                <button onClick={() => set({ images: images.filter((_, j) => j !== i) })} aria-label={`Quitar foto ${i + 1}`}>
                   <X />
                 </button>
               </div>
@@ -258,7 +192,7 @@ export default function Composer({ date }: { date: string }) {
             {audio && (
               <span className="chip">
                 <Mic /> Nota de voz
-                <button className="chip__x" onClick={() => setAudio(null)} aria-label="Quitar nota de voz">
+                <button className="chip__x" onClick={() => set({ audio: null })} aria-label="Quitar nota de voz">
                   <X />
                 </button>
               </span>
@@ -270,7 +204,7 @@ export default function Composer({ date }: { date: string }) {
             <span className="composer__status" role="status">
               <span className="spinner" /> Analizando con IA…
             </span>
-            <button className="btn btn--soft composer__go" onClick={saveForLater}>
+            <button className="btn btn--soft composer__go" onClick={saveDraftForLater}>
               <Clock /> Guardar para después
             </button>
           </div>
@@ -292,7 +226,7 @@ export default function Composer({ date }: { date: string }) {
                   if (voice.listening) voice.stop();
                   else {
                     baseText.current = text;
-                    voice.start().catch(() => setError('No pude usar el micrófono.'));
+                    voice.start().catch(() => set({ error: 'No pude usar el micrófono.' }));
                   }
                 }}
               >
@@ -305,7 +239,7 @@ export default function Composer({ date }: { date: string }) {
             <button className="icon-btn icon-btn--quiet" onClick={() => setPicker({ start: 'search' })} aria-label="Armar desde la despensa" disabled={busy}>
               <Refrigerator />
             </button>
-            <button className="btn btn--primary composer__go" onClick={submit} disabled={!text.trim() && !images.length && !audio}>
+            <button className="btn btn--primary composer__go" onClick={submit} disabled={!drafting}>
               <Sparkles /> ¡Anótalo!
             </button>
           </div>

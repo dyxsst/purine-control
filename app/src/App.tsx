@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect } from 'react';
-import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom';
-import { BookOpenText, Castle, CloudOff, FlaskConical, ScrollText, Sparkles } from 'lucide-react';
+import { Fragment, lazy, Suspense, useEffect, useRef } from 'react';
+import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { BookOpenText, Castle, CloudOff, FlaskConical, Plus, ScrollText, Sparkles } from 'lucide-react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { useApp } from './data/store';
 import { isFirebaseConfigured } from './data/firebase';
@@ -26,6 +26,27 @@ const NAV = [
   { to: '/guarida', label: 'Guarida', icon: Castle },
 ];
 
+/** One tap from anywhere to the composer, which sits below the fold in the diary on a phone. */
+function LogButton() {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  return (
+    <button
+      type="button"
+      className="nav-log"
+      onClick={() => {
+        useApp.setState({ compose: Date.now() });
+        if (pathname !== '/') navigate('/');
+      }}
+    >
+      <span className="nav-pill">
+        <Plus aria-hidden="true" />
+      </span>
+      <span>Anotar</span>
+    </button>
+  );
+}
+
 function Banners() {
   const backend = useApp((s) => s.session.backend);
   const online = useApp((s) => s.online);
@@ -48,11 +69,36 @@ function Banners() {
   );
 }
 
+/** "Revisar" on a toast can be tapped from any tab: the meal opens in the diary. */
+function OpenMealRoute() {
+  const wanted = useApp((s) => s.openMeal !== null);
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!wanted) return;
+    if (pathname !== '/') navigate('/');
+    // The meal's card has already taken the request by now. Still here means the meal is gone.
+    else useApp.setState({ openMeal: null });
+  }, [wanted, pathname, navigate]);
+  return null;
+}
+
 function UpdatePrompt() {
+  const registration = useRef<ServiceWorkerRegistration | undefined>(undefined);
   const {
     needRefresh: [needRefresh],
     updateServiceWorker,
-  } = useRegisterSW();
+  } = useRegisterSW({
+    onRegisteredSW(_url, r) {
+      registration.current = r;
+    },
+  });
+  // The browser looks for a new version only when the page loads, and an installed app can go days
+  // without loading. Look again when it comes back.
+  const resumedAt = useApp((s) => s.resumedAt);
+  useEffect(() => {
+    if (resumedAt && navigator.onLine) registration.current?.update().catch(() => undefined);
+  }, [resumedAt]);
   useEffect(() => {
     useApp.setState({ updateReady: needRefresh ? () => updateServiceWorker(true) : null });
   }, [needRefresh, updateServiceWorker]);
@@ -94,13 +140,16 @@ export default function App() {
               <Ember mood="feliz" size={40} title="Purine Control" />
               <span>Purine Control</span>
             </div>
-            {NAV.map(({ to, label, icon: Icon, end }) => (
-              <NavLink key={to} to={to} end={end}>
-                <span className="nav-pill">
-                  <Icon aria-hidden="true" />
-                </span>
-                <span>{label}</span>
-              </NavLink>
+            {NAV.map(({ to, label, icon: Icon, end }, i) => (
+              <Fragment key={to}>
+                {i === NAV.length / 2 && <LogButton />}
+                <NavLink to={to} end={end}>
+                  <span className="nav-pill">
+                    <Icon aria-hidden="true" />
+                  </span>
+                  <span>{label}</span>
+                </NavLink>
+              </Fragment>
             ))}
           </nav>
           <main>
@@ -123,6 +172,7 @@ export default function App() {
           </main>
         </div>
       )}
+      <OpenMealRoute />
       <Toasts />
       <ConfirmHost />
       <Celebration />

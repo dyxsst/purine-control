@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Repeat2 } from 'lucide-react';
-import { cloneIngredients, logMeal } from '../../data/actions';
-import { bg, getRepo, toast, useApp } from '../../data/store';
+import { cloneIngredients, logMeal, loggedToast } from '../../data/actions';
+import { useApp } from '../../data/store';
 import { normalizeKey } from '../../lib/normalize';
 import { fmt } from '../../lib/nutrients';
 import type { Meal, MealType } from '../../lib/types';
@@ -40,10 +40,7 @@ export default function RepeatChips({ date, type }: { date: string; type: MealTy
 
   const repeat = (m: Meal) => {
     const logged = logMeal(date, { type, name: m.name, ingredients: cloneIngredients(m.ingredients), method: 'history', note: m.note });
-    toast(`Anotado otra vez: ${m.name}, ${fmt(logged.totals.purines)} mg de purinas`, {
-      tone: 'ok',
-      action: { label: 'Deshacer', run: () => bg(getRepo().deleteMeal(date, logged.id), 'deshacer') },
-    });
+    loggedToast(date, logged, 'undo', 'Anotado otra vez');
   };
 
   return (

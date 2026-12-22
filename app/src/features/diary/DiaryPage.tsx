@@ -28,6 +28,7 @@ export default function DiaryPage() {
   const name = useApp((s) => s.user.profile.name);
   const { meals, totals, water } = useDaySummary(date);
   const ai = useAI();
+  const resumedAt = useApp((s) => s.resumedAt);
   const setDate = (d: string) => useApp.setState({ selectedDate: d });
 
   useEffect(() => {
@@ -37,7 +38,7 @@ export default function DiaryPage() {
 
   useEffect(() => {
     if (ai.available && ai.online) analyzeAllPending();
-  }, [ai.available, ai.online]);
+  }, [ai.available, ai.online, resumedAt]);
 
   const rel = relativeDay(date);
   const today = todayKey();

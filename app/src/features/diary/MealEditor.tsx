@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { ImagePlus, Plus, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
-import { NumberField, Seg, Sheet, ask } from '../../components/ui';
+import { NumberField, Seg, Sheet, ask, guardClose } from '../../components/ui';
 import { moveMeal, putLibrary, saveMeal } from '../../data/actions';
 import { toast, useApp } from '../../data/store';
 import { amendMeal, analyzeMeal } from '../../ai/analyze';
@@ -33,6 +33,9 @@ export default function MealEditor({ date, meal, onClose }: { date: string; meal
   const before = meal.totals;
   const after = mealTotals(ings);
   const changed = before.purines !== after.purines || before.calories !== after.calories;
+
+  const dirty =
+    name !== meal.name || type !== meal.type || day !== date || ings !== meal.ingredients || note !== meal.note || !!fixText.trim() || fixImages.length > 0 || busy !== null;
 
   const setIng = (idx: number, next: Ingredient) => setIngs(ings.map((x, i) => (i === idx ? next : x)));
 
@@ -88,7 +91,7 @@ export default function MealEditor({ date, meal, onClose }: { date: string; meal
   return (
     <Sheet
       title="Editar comida"
-      onClose={onClose}
+      onClose={guardClose(dirty, onClose)}
       wide
       actions={
         <>
@@ -193,8 +196,12 @@ export default function MealEditor({ date, meal, onClose }: { date: string; meal
             onChange={async (e) => {
               const files = [...(e.target.files ?? [])].slice(0, 3);
               e.target.value = '';
-              const enc = await Promise.all(files.map((f) => encodeImage(f)));
-              setFixImages((p) => [...p, ...enc].slice(0, 3));
+              try {
+                const enc = await Promise.all(files.map((f) => encodeImage(f)));
+                setFixImages((p) => [...p, ...enc].slice(0, 3));
+              } catch {
+                setError('No pude leer esa imagen. Prueba con otra.');
+              }
             }}
           />
         </div>

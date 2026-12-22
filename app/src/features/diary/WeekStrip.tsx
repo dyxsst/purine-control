@@ -4,6 +4,9 @@ import { addDays, dowLetter, eachDay, fromKey, longDate, startOfWeek, todayKey }
 import { evaluate, ruleFor } from '../../lib/limits';
 import { dayTotals, isLogged } from '../../lib/stats';
 
+/** The dot's color in words, for screen readers. */
+const STATUS_WORDS: Record<string, string> = { none: 'sin registro', ok: 'dentro del límite de purinas', warn: 'en aviso de purinas', danger: 'sobre el máximo de purinas' };
+
 export default function WeekStrip({ date, onPick }: { date: string; onPick: (d: string) => void }) {
   const days = useApp((s) => s.days);
   const limits = useApp((s) => s.user.limits);
@@ -25,7 +28,7 @@ export default function WeekStrip({ date, onPick }: { date: string; onPick: (d: 
                 className="week__day"
                 aria-pressed={k === date}
                 aria-current={k === today ? 'date' : undefined}
-                aria-label={`${longDate(k)}${status === 'none' ? ', sin registro' : ''}`}
+                aria-label={`${longDate(k)}, ${STATUS_WORDS[status] ?? ''}`}
                 onClick={() => onPick(k)}
               >
                 <span className="week__dow">{dowLetter(k)}</span>

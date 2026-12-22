@@ -2,11 +2,13 @@ import type { Day } from '../lib/types';
 import { addDays, todayKey } from '../lib/dates';
 import { applyTheme } from '../lib/theme';
 import { defaultBottles, defaultUser } from './defaults';
+import { clearDraft } from './draft';
 import { isFirebaseConfigured, loadFirebase } from './firebase';
 import { LocalRepo } from './localRepo';
 import { repairDayKeys } from './actions';
 import { deepMerge, type Repo, type Unsub } from './repo';
 import { getRepo, setRepo, toast, useApp } from './store';
+import { watchToday } from './today';
 
 const DEMO_FLAG = 'pc.demo';
 const LIVE_BACK = 62;
@@ -99,6 +101,7 @@ export async function bootstrap() {
   applyTheme(defaultUser().settings.theme);
   window.addEventListener('online', () => useApp.setState({ online: true }));
   window.addEventListener('offline', () => useApp.setState({ online: false }));
+  watchToday();
 
   if (!isFirebaseConfigured) {
     attach(new LocalRepo(), { name: 'Guardián' });
@@ -149,6 +152,7 @@ export async function signInWithGoogle() {
 }
 
 export async function signOutKeeper() {
+  clearDraft();
   if (useApp.getState().session.backend === 'local') {
     localStorage.removeItem(DEMO_FLAG);
     detach();
