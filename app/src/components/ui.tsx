@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { create } from 'zustand';
 import { dismissToast, useApp } from '../data/store';
 import { BADGES } from '../lib/badges';
+import { anySheetOpen, isTopSheet, onCloseRequest, pushSheet, removeSheet } from '../lib/sheets';
 import Ember from './Ember';
 import './ui.css';
 
@@ -13,6 +14,7 @@ export function Sheet({
   title,
   subtitle,
   onClose,
+  onBack,
   children,
   actions,
   wide,
@@ -20,6 +22,8 @@ export function Sheet({
   title: ReactNode;
   subtitle?: ReactNode;
   onClose: () => void;
+  /** What the phone's back button does, when it isn't closing (a step inside the sheet). */
+  onBack?: () => void;
   children: ReactNode;
   actions?: ReactNode;
   wide?: boolean;
@@ -29,9 +33,9 @@ export function Sheet({
   // Parents usually pass a new onClose on every render. Keep the latest one in a ref so the open
   // effect below runs exactly once: re-running it moved focus out of the sheet and back on every
   // parent render, which made phones open and close the keyboard in a loop.
-  const closeRef = useRef(onClose);
+  const leaveRef = useRef(onBack ?? onClose);
   useEffect(() => {
-    closeRef.current = onClose;
+    leaveRef.current = onBack ?? onClose;
   });
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
@@ -41,14 +45,17 @@ export function Sheet({
     // keyboard; on phones that would pop the on-screen keyboard over the sheet.
     const field = touch ? null : node?.querySelector<HTMLElement>('[data-autofocus]');
     (field ?? node)?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeRef.current();
-    };
-    document.addEventListener('keydown', onKey);
+    const token = {};
+    pushSheet(token);
+    const stop = onCloseRequest(
+      () => isTopSheet(token),
+      () => leaveRef.current(),
+    );
     document.body.style.overflow = 'hidden';
     return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = '';
+      stop();
+      removeSheet(token);
+      if (!anySheetOpen()) document.body.style.overflow = '';
       // Return focus where it was, except to a text field on a phone (it would reopen the keyboard).
       if (prev?.isConnected && !(touch && prev.matches('input, textarea, [contenteditable="true"]'))) prev.focus({ preventScroll: true });
     };
@@ -192,6 +199,17 @@ const useConfirm = create<{ req: ConfirmReq | null }>(() => ({ req: null }));
 
 export function ask(opts: Omit<ConfirmReq, 'resolve'>): Promise<boolean> {
   return new Promise((resolve) => useConfirm.setState({ req: { ...opts, resolve } }));
+}
+
+/**
+ * The close handler for a sheet with something to lose: asks before dropping it, so a tap outside
+ * or the back button doesn't throw away edits. "Cancelar" buttons can call onClose directly.
+ */
+export function guardClose(dirty: boolean, onClose: () => void, body = 'Los cambios que hiciste aquí se pierden.') {
+  return () => {
+    if (!dirty) return onClose();
+    ask({ title: '¿Salir sin guardar?', body, confirm: 'Salir sin guardar', tone: 'danger' }).then((ok) => ok && onClose());
+  };
 }
 
 export function ConfirmHost() {

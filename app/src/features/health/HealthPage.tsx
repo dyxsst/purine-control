@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Camera, Flame, FlaskConical, Pencil, ScrollText, Trash2 } from 'lucide-react';
 import Ember from '../../components/Ember';
-import { Sheet, ask } from '../../components/ui';
+import { Sheet, ask, guardClose } from '../../components/ui';
 import { deleteHealthEntry, putHealthEntry } from '../../data/actions';
 import { useApp } from '../../data/store';
 import { readUricFromPhoto } from '../../ai/lab';
@@ -58,7 +58,7 @@ function EntrySheet({ draft, onClose }: { draft: Draft; onClose: () => void }) {
   return (
     <Sheet
       title={uric ? 'Resultado de ácido úrico' : 'Brote'}
-      onClose={onClose}
+      onClose={guardClose(d !== draft, onClose)}
       actions={
         <>
           <button className="btn btn--quiet" onClick={onClose}>

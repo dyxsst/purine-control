@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeft, PencilLine, Plus, ScanBarcode, Search, Trash2 } from 'lucide-react';
-import { NumberField, Sheet } from '../../components/ui';
+import { NumberField, Sheet, guardClose } from '../../components/ui';
 import { useApp } from '../../data/store';
 import { NO_PURINE_DATA, PURINE_REFERENCE, REFERENCE_CITATION, purineTag, type PurineRef } from '../../data/purineReference';
 import type { Ingredient, LibraryItem, MealMethod, Nutrients } from '../../lib/types';
@@ -163,7 +163,8 @@ export default function IngredientPicker({
 }) {
   const library = useApp((s) => s.library);
   const ai = useAI();
-  const [view, setView] = useState<'search' | 'amount' | 'barcode' | 'manual' | 'missing'>(initialItem ? 'amount' : startWith);
+  const firstView = initialItem ? 'amount' : startWith;
+  const [view, setView] = useState<'search' | 'amount' | 'barcode' | 'manual' | 'missing'>(firstView);
   const [query, setQuery] = useState(initialQuery);
   const [cand, setCand] = useState<Candidate | null>(initialItem ? { kind: 'pantry', item: initialItem } : null);
   const [picked, setPicked] = useState<{ ingredient: Ingredient; upsert: LibraryItem }[]>([]);
@@ -260,12 +261,15 @@ export default function IngredientPicker({
     </button>
   );
 
+  const close = guardClose(picked.length > 0, onClose, picked.length === 1 ? 'El ingrediente que elegiste no se anota.' : `Los ${picked.length} ingredientes que elegiste no se anotan.`);
+
   const title = view === 'barcode' ? 'Escanear código' : view === 'manual' ? 'Crear ingrediente' : mode === 'add' ? 'Añadir ingrediente' : 'Armar desde la despensa';
 
   return (
     <Sheet
       title={title}
-      onClose={onClose}
+      onClose={close}
+      onBack={view === 'search' || view === firstView ? undefined : () => setView('search')}
       actions={
         mode === 'meal' && picked.length > 0 && view === 'search' ? (
           <button className="btn btn--primary btn--block" onClick={() => finish(picked)}>

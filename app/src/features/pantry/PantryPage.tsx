@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, BadgeCheck, Merge, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
-import { Seg, Sheet, ask } from '../../components/ui';
+import { NumberField, Seg, Sheet, ask, guardClose } from '../../components/ui';
 import { deletePantryItem, mergePantryItems, putLibrary, updatePantryItem, type PropagateScope } from '../../data/actions';
 import { getRepo, toast, useApp } from '../../data/store';
 import { NO_PURINE_DATA, PURINE_REFERENCE, REFERENCE_CITATION, purineTag, type RefGroup } from '../../data/purineReference';
@@ -37,7 +37,7 @@ function Band({ mg, unknown }: { mg: number; unknown?: boolean }) {
 function EditSheet({ item, onClose }: { item: LibraryItem; onClose: () => void }) {
   const [name, setName] = useState(item.name);
   const [aliases, setAliases] = useState(item.aliases.join(', '));
-  const [values, setValues] = useState<Record<string, string>>(Object.fromEntries(NUTRIENT_ORDER.map((k) => [k, String(item.per100[k])])));
+  const [values, setValues] = useState<Nutrients>(item.per100);
   const [portions, setPortions] = useState<[string, string][]>(Object.entries(item.portions ?? {}).map(([u, g]) => [u, String(g)]));
   const [locked, setLocked] = useState(!!item.locked);
   const inferred = groupOf({ name: item.name });
@@ -46,6 +46,8 @@ function EditSheet({ item, onClose }: { item: LibraryItem; onClose: () => void }
   const [scope, setScope] = useState<PropagateScope>('none');
   const [counts, setCounts] = useState<Record<PropagateScope, number> | null>(null);
   const [busy, setBusy] = useState(false);
+  const form = JSON.stringify([name, aliases, values, portions, locked, group, abv]);
+  const [saved] = useState(form);
 
   useEffect(() => {
     getRepo()
@@ -58,7 +60,7 @@ function EditSheet({ item, onClose }: { item: LibraryItem; onClose: () => void }
   }, [item.key]);
 
   const per100: Nutrients = zeroNutrients();
-  for (const k of NUTRIENT_ORDER) per100[k] = Math.max(0, Number(values[k]) || 0);
+  for (const k of NUTRIENT_ORDER) per100[k] = Math.max(0, values[k] || 0);
   const changedValues = NUTRIENT_ORDER.some((k) => per100[k] !== item.per100[k]);
 
   const save = async () => {
@@ -93,7 +95,7 @@ function EditSheet({ item, onClose }: { item: LibraryItem; onClose: () => void }
     <Sheet
       title={item.name}
       subtitle={`${SOURCE_LABEL[item.source]}${item.purineSource ? `. Purinas: ${item.purineSource}` : ''}`}
-      onClose={onClose}
+      onClose={guardClose(form !== saved, onClose)}
       actions={
         <>
           <button
@@ -153,7 +155,7 @@ function EditSheet({ item, onClose }: { item: LibraryItem; onClose: () => void }
               <span>
                 {NUTRIENTS[k].label} ({NUTRIENTS[k].unit})
               </span>
-              <input type="number" inputMode="decimal" min={0} step="any" value={values[k]} onChange={(e) => setValues({ ...values, [k]: e.target.value })} />
+              <NumberField value={values[k]} onValue={(n) => setValues({ ...values, [k]: n })} />
             </label>
           ))}
         </div>
