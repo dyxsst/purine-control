@@ -221,3 +221,43 @@ This log continues [`v1/DEVIATIONS.md`](v1/DEVIATIONS.md), which ends at DEV-020
 | **v2** | Above the composer, chips list the meals eaten at least twice in the loaded diary, those of the chosen meal type first. A tap logs the meal again with the same ingredients and no AI, and **Deshacer** removes it. |
 | **Rationale** | Most days repeat breakfasts, coffees and drinks, and the free AI quota is small |
 | **Impact** | Repeats copy the values of the latest version of that meal |
+
+### DEV-043: The diary follows the calendar
+
+| Field | Value |
+|-------|-------|
+| **Date** | December 2026 |
+| **v2 before** | "Today" was read once, when the app loaded. An installed app stays in memory for days, so opening it the next morning still showed yesterday, and the meal type stayed on last night's dinner. Meals went to the wrong day and had to be moved. |
+| **v2** | The app checks the date when it comes back to the screen and every 30 seconds while open (`data/today.ts`). A diary on "today" moves to the new day. After an hour away it opens on today whatever day was showing. After 5 minutes away it also suggests the meal of that hour, retries pending meals and looks for a new version. The day never changes under an open sheet or a half-written meal. When the diary shows another day, the composer says which day it writes to, with a button to go to today. |
+| **Rationale** | Logging on the wrong day is easy to miss and spoils both days' totals |
+| **Impact** | No change to stored data. Meals already logged on the wrong day still need *Mover*. |
+
+### DEV-044: The draft outlives the screen
+
+| Field | Value |
+|-------|-------|
+| **Date** | December 2026 |
+| **v2 before** | The composer kept its text, photos and running analysis in the component. Opening another tab dropped them, a failed analysis was lost without a word, and coming back allowed sending the same meal twice. |
+| **v2** | The draft lives in its own store (`data/draft.ts`) and the analysis runs outside the component (`data/submitDraft.ts`). The text is also kept in `localStorage`, so it survives *Actualizar* or Android closing the app. Photos and audio stay in memory only. Signing out or wiping the data clears the draft. |
+| **Rationale** | Checking the pantry or the history halfway through a meal is normal use |
+| **Impact** | None on stored data |
+
+### DEV-045: Back closes the sheet
+
+| Field | Value |
+|-------|-------|
+| **Date** | December 2026 |
+| **v2 before** | On Android, the back button left the app with a sheet open, and a tap outside the sheet dropped its edits. Escape closed every open sheet at once. |
+| **v2** | Sheets use the browser's `CloseWatcher`: back (or Escape) closes only the top one, and inside the ingredient picker it goes back one step first. Sheets with unsaved edits ask *¿Salir sin guardar?*; *Cancelar* still closes at once. Browsers without `CloseWatcher` keep Escape. |
+| **Rationale** | Back is the most used gesture on Android, and nobody expects it to throw away work |
+| **Impact** | No router or history entries are involved |
+
+### DEV-046: Logging from anywhere, and checking what was logged
+
+| Field | Value |
+|-------|-------|
+| **Date** | December 2026 |
+| **v2 before** | On a phone the composer starts below the day's status, so every meal began with a scroll. Checking what the AI understood meant finding the meal in the list. |
+| **v2** | **Anotar**, in the middle of the bottom nav, opens the composer from any tab with the cursor in the text box. The notice after an AI meal has **Revisar**, which opens that meal in the diary. Meals logged without AI offer **Deshacer** everywhere, not only from the repeat chips. |
+| **Rationale** | Logging is the thing the app is opened for, and an amount is easiest to fix right after logging it |
+| **Impact** | The nav has five places on phones; the desktop rail is unchanged |
