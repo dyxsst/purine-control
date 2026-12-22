@@ -8,6 +8,7 @@ import { LocalRepo } from './localRepo';
 import { repairDayKeys } from './actions';
 import { deepMerge, type Repo, type Unsub } from './repo';
 import { getRepo, setRepo, toast, useApp } from './store';
+import { watchToday } from './today';
 
 const DEMO_FLAG = 'pc.demo';
 const LIVE_BACK = 62;
@@ -100,6 +101,7 @@ export async function bootstrap() {
   applyTheme(defaultUser().settings.theme);
   window.addEventListener('online', () => useApp.setState({ online: true }));
   window.addEventListener('offline', () => useApp.setState({ online: false }));
+  watchToday();
 
   if (!isFirebaseConfigured) {
     attach(new LocalRepo(), { name: 'Guardián' });

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { BookOpenText, Castle, CloudOff, FlaskConical, ScrollText, Sparkles } from 'lucide-react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
@@ -63,10 +63,21 @@ function OpenMealRoute() {
 }
 
 function UpdatePrompt() {
+  const registration = useRef<ServiceWorkerRegistration | undefined>(undefined);
   const {
     needRefresh: [needRefresh],
     updateServiceWorker,
-  } = useRegisterSW();
+  } = useRegisterSW({
+    onRegisteredSW(_url, r) {
+      registration.current = r;
+    },
+  });
+  // The browser looks for a new version only when the page loads, and an installed app can go days
+  // without loading. Look again when it comes back.
+  const resumedAt = useApp((s) => s.resumedAt);
+  useEffect(() => {
+    if (resumedAt && navigator.onLine) registration.current?.update().catch(() => undefined);
+  }, [resumedAt]);
   useEffect(() => {
     useApp.setState({ updateReady: needRefresh ? () => updateServiceWorker(true) : null });
   }, [needRefresh, updateServiceWorker]);
